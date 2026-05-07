@@ -1,0 +1,467 @@
+package service
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/dto"
+	"github.com/vippro67/novel-vip-backend-go/internal/model"
+	"github.com/vippro67/novel-vip-backend-go/internal/repository"
+	"github.com/vippro67/novel-vip-backend-go/internal/storage"
+	"github.com/vippro67/novel-vip-backend-go/internal/util"
+)
+
+type NovelService struct {
+	novelRepo    *repository.NovelRepository
+	categoryRepo *repository.CategoryRepository
+	genreRepo    *repository.GenreRepository
+	tagRepo      *repository.TagRepository
+	chapterRepo  *repository.ChapterRepository
+	fileRepo     *repository.FileMetadataRepository
+	storage      storage.Provider
+}
+
+func NewNovelService(
+	novelRepo *repository.NovelRepository,
+	categoryRepo *repository.CategoryRepository,
+	genreRepo *repository.GenreRepository,
+	tagRepo *repository.TagRepository,
+	chapterRepo *repository.ChapterRepository,
+	fileRepo *repository.FileMetadataRepository,
+	store storage.Provider,
+) *NovelService {
+	return &NovelService{
+		novelRepo:    novelRepo,
+		categoryRepo: categoryRepo,
+		genreRepo:    genreRepo,
+		tagRepo:      tagRepo,
+		chapterRepo:  chapterRepo,
+		fileRepo:     fileRepo,
+		storage:      store,
+	}
+}
+
+// ─── Read ─────────────────────────────────────────────────────────────────────
+
+func (s *NovelService) GetByID(id uuid.UUID) (*dto.NovelDTO, error) {
+	n, err := s.novelRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	d := mapNovel(n)
+	return &d, nil
+}
+
+func (s *NovelService) GetBySlug(slug string) (*dto.NovelDTO, error) {
+	n, err := s.novelRepo.FindBySlug(slug)
+	if err != nil {
+		return nil, err
+	}
+	d := mapNovel(n)
+	return &d, nil
+}
+
+func (s *NovelService) GetAll(page, size int, orderBy, dir string) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindAll(page*size, size, orderBy, dir)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetByCategory(categoryID uuid.UUID, page, size int, orderBy, dir string) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindByCategory(categoryID, page*size, size, orderBy, dir)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetByGenre(genreID uuid.UUID, page, size int, orderBy, dir string) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindByGenre(genreID, page*size, size, orderBy, dir)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetByTag(tagID uuid.UUID, page, size int, orderBy, dir string) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindByTag(tagID, page*size, size, orderBy, dir)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetByStatus(status string, page, size int, orderBy, dir string) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindByStatus(status, page*size, size, orderBy, dir)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) Search(req dto.NovelSearchRequest, page, size int, orderBy, dir string) (*dto.NovelPageResult, error) {
+	kw := util.NormalizeText(req.Keyword)
+	title := util.NormalizeText(req.Title)
+	author := strings.ToLower(req.Author)
+	novels, total, err := s.novelRepo.Search(kw, title, author, req.Category, req.Genre, req.Tag, page*size, size, orderBy, dir)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetTopRated(page, size int) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindTopRated(page*size, size)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetMostViewed(page, size int) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindMostViewed(page*size, size)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetLatestUpdated(page, size int) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindLatestUpdated(page*size, size)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) GetHot(page, size int) (*dto.NovelPageResult, error) {
+	novels, total, err := s.novelRepo.FindHot(4, page*size, size)
+	if err != nil {
+		return nil, err
+	}
+	return toPageResult(novels, total, page, size), nil
+}
+
+func (s *NovelService) Suggest(keyword string, limit int) ([]dto.SearchSuggestion, error) {
+	kw := util.NormalizeText(keyword)
+	novels, err := s.novelRepo.Suggest(kw, limit)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]dto.SearchSuggestion, 0, len(novels))
+	for _, n := range novels {
+		sug := dto.SearchSuggestion{ID: n.ID, Title: n.Title, Slug: n.Slug, Author: n.Author}
+		if n.CoverImage != nil {
+			sug.CoverURL = n.CoverImage.FileURL
+		}
+		result = append(result, sug)
+	}
+	return result, nil
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+
+func (s *NovelService) GetHotStats() dto.NovelStatsDTO {
+	return dto.NovelStatsDTO{
+		MostViewedWeek:   1200000,
+		RisingStars:      45,
+		PopularAvgRating: 4.8,
+		HotStreakDays:    7,
+	}
+}
+
+func (s *NovelService) GetTopRatedStats() dto.NovelStatsDTO {
+	fiveStar := s.novelRepo.CountByRatingRange(5, 5)
+	fourPlus := s.novelRepo.CountByRatingRange(4, 5)
+	return dto.NovelStatsDTO{
+		FiveStarNovels:     fiveStar,
+		FourPlusStarNovels: fourPlus,
+		HallOfFame:         fiveStar,
+		HighlyRatedAvg:     4.7,
+	}
+}
+
+func (s *NovelService) GetLatestUpdatesStats() dto.NovelStatsDTO {
+	now := time.Now()
+	updatedToday := s.novelRepo.CountUpdatedAfter(now.Add(-24 * time.Hour))
+	updatedWeek := s.novelRepo.CountUpdatedAfter(now.Add(-7 * 24 * time.Hour))
+	freshChapters := s.chapterRepo.CountCreatedAfter(now.Add(-24 * time.Hour))
+	return dto.NovelStatsDTO{
+		UpdatedToday:    updatedToday,
+		UpdatedThisWeek: updatedWeek,
+		RegularUpdates:  1200,
+		FreshChapters:   freshChapters,
+	}
+}
+
+// ─── Write ────────────────────────────────────────────────────────────────────
+
+func (s *NovelService) Create(req dto.NovelCreateRequest, ownerID uuid.UUID) (*dto.NovelDTO, error) {
+	novel := &model.Novel{
+		Title:           req.Title,
+		TitleNormalized: util.NormalizeText(req.Title),
+		Slug:            req.Slug,
+		Description:     req.Description,
+		Author:          req.Author,
+		Status:          req.Status,
+		IsPublic:        req.IsPublic,
+		OwnerID:         &ownerID,
+		Rating:          0,
+		TotalChapters:   0,
+	}
+
+	s.attachCategories(novel, req.Categories)
+	s.attachGenres(novel, req.Genres)
+	s.attachTags(novel, req.Tags)
+
+	if err := s.novelRepo.Save(novel); err != nil {
+		return nil, err
+	}
+	full, _ := s.novelRepo.FindByID(novel.ID)
+	d := mapNovel(full)
+	return &d, nil
+}
+
+func (s *NovelService) Update(id uuid.UUID, req dto.NovelCreateRequest) (*dto.NovelDTO, error) {
+	novel, err := s.novelRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	novel.Title = req.Title
+	novel.TitleNormalized = util.NormalizeText(req.Title)
+	novel.Description = req.Description
+	novel.Author = req.Author
+	novel.Status = req.Status
+	novel.IsPublic = req.IsPublic
+
+	novel.Categories = nil
+	novel.Genres = nil
+	novel.Tags = nil
+	s.attachCategories(novel, req.Categories)
+	s.attachGenres(novel, req.Genres)
+	s.attachTags(novel, req.Tags)
+
+	if err := s.novelRepo.Save(novel); err != nil {
+		return nil, err
+	}
+	full, _ := s.novelRepo.FindByID(id)
+	d := mapNovel(full)
+	return &d, nil
+}
+
+func (s *NovelService) UpdateCover(id uuid.UUID, imageData []byte, fileName, contentType string) (*dto.NovelDTO, error) {
+	novel, err := s.novelRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	key := fmt.Sprintf("novels/%s/cover/%s", novel.Slug, id)
+	url, storageKey, err := s.storage.Upload(imageData, fileName, contentType, "covers")
+	if err != nil {
+		return nil, fmt.Errorf("upload failed: %w", err)
+	}
+	_ = storageKey
+
+	fm := &model.FileMetadata{
+		FileName:    fileName,
+		FileURL:     url,
+		ContentType: contentType,
+		Size:        int64(len(imageData)),
+		StorageKey:  key,
+		Provider:    "cloudinary",
+	}
+	s.fileRepo.Save(fm)
+	novel.CoverImageID = &fm.ID
+	novel.CoverImage = fm
+
+	if err := s.novelRepo.Save(novel); err != nil {
+		return nil, err
+	}
+	d := mapNovel(novel)
+	return &d, nil
+}
+
+func (s *NovelService) Delete(id uuid.UUID) error {
+	novel, err := s.novelRepo.FindByID(id)
+	if err != nil {
+		return err
+	}
+	return s.novelRepo.Delete(novel)
+}
+
+func (s *NovelService) UpdateRating(id uuid.UUID, rating int) (*dto.NovelDTO, error) {
+	novel, err := s.novelRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	novel.Rating = rating
+	if err := s.novelRepo.Save(novel); err != nil {
+		return nil, err
+	}
+	d := mapNovel(novel)
+	return &d, nil
+}
+
+func (s *NovelService) UpdateChapterCount(novelID uuid.UUID) error {
+	count := s.chapterRepo.Count(novelID)
+	return s.novelRepo.UpdateChapterCount(novelID, count)
+}
+
+// ─── EPUB Import ──────────────────────────────────────────────────────────────
+
+func (s *NovelService) CreateFromEpub(epubData []byte, slug, status string, ownerID uuid.UUID, chapterSvc *ChapterService) (*dto.NovelDTO, error) {
+	parsed, err := util.ParseEpub(epubData)
+	if err != nil {
+		return nil, fmt.Errorf("epub_parse_failed: %w", err)
+	}
+
+	title := parsed.Title
+	if title == "" {
+		title = "Imported Novel"
+	}
+	author := parsed.Author
+	if author == "" {
+		author = "Unknown"
+	}
+	if status == "" {
+		status = "ongoing"
+	}
+
+	novel := &model.Novel{
+		Title:           title,
+		TitleNormalized: util.NormalizeText(title),
+		Slug:            slug,
+		Description:     "Imported from EPUB: " + title,
+		Author:          author,
+		Status:          status,
+		OwnerID:         &ownerID,
+	}
+	if err := s.novelRepo.Save(novel); err != nil {
+		return nil, err
+	}
+
+	// Upload cover if present
+	if parsed.CoverImage != nil {
+		if url, _, err := s.storage.Upload(parsed.CoverImage, parsed.CoverName, "image/jpeg", "covers"); err == nil {
+			fm := &model.FileMetadata{FileName: parsed.CoverName, FileURL: url, ContentType: "image/jpeg"}
+			s.fileRepo.Save(fm)
+			novel.CoverImageID = &fm.ID
+			s.novelRepo.Save(novel)
+		}
+	}
+
+	// Create chapters
+	for _, ch := range parsed.Chapters {
+		req := dto.CreateChapterRequest{
+			NovelID:       novel.ID,
+			ChapterNumber: ch.Order,
+			Title:         ch.Title,
+			ContentHTML:   ch.ContentHTML,
+		}
+		chapterSvc.Create(req, ownerID)
+	}
+
+	full, _ := s.novelRepo.FindByID(novel.ID)
+	d := mapNovel(full)
+	return &d, nil
+}
+
+// ─── Mapping helpers ──────────────────────────────────────────────────────────
+
+func toPageResult(novels []model.Novel, total int64, page, size int) *dto.NovelPageResult {
+	dtos := make([]dto.NovelDTO, 0, len(novels))
+	for _, n := range novels {
+		dtos = append(dtos, mapNovel(&n))
+	}
+	totalPages := int(total) / size
+	if int(total)%size != 0 {
+		totalPages++
+	}
+	return &dto.NovelPageResult{
+		Content:       dtos,
+		TotalElements: total,
+		TotalPages:    totalPages,
+		CurrentPage:   page,
+		PageSize:      size,
+		HasNext:       page < totalPages-1,
+		HasPrevious:   page > 0,
+	}
+}
+
+func mapNovel(n *model.Novel) dto.NovelDTO {
+	d := dto.NovelDTO{
+		ID:            n.ID,
+		Title:         n.Title,
+		Slug:          n.Slug,
+		Description:   n.Description,
+		Author:        n.Author,
+		Status:        n.Status,
+		IsPublic:      n.IsPublic,
+		TotalChapters: n.TotalChapters,
+		Rating:        n.Rating,
+		TotalViews:    n.TotalViews,
+		MonthlyViews:  n.MonthlyViews,
+		DailyViews:    n.DailyViews,
+		CreatedAt:     n.CreatedAt,
+		UpdatedAt:     n.UpdatedAt,
+	}
+	if n.CoverImage != nil {
+		fm := &dto.FileMetadataDTO{
+			ID: n.CoverImage.ID, FileName: n.CoverImage.FileName,
+			FileURL: n.CoverImage.FileURL, ContentType: n.CoverImage.ContentType,
+			Size: n.CoverImage.Size,
+		}
+		d.CoverImage = fm
+	}
+	if n.Owner != nil {
+		d.Owner = &dto.UserSummaryDTO{
+			ID: n.Owner.ID, Username: n.Owner.Username,
+			FullName: n.Owner.FullName, Avatar: n.Owner.Avatar,
+		}
+	}
+	for _, c := range n.Categories {
+		d.Categories = append(d.Categories, dto.CategoryDTO{ID: c.ID, Name: c.Name, Slug: c.Slug})
+	}
+	for _, g := range n.Genres {
+		d.Genres = append(d.Genres, dto.GenreDTO{ID: g.ID, Name: g.Name, Slug: g.Slug})
+	}
+	for _, t := range n.Tags {
+		d.Tags = append(d.Tags, dto.TagDTO{ID: t.ID, Name: t.Name, Slug: t.Slug})
+	}
+	return d
+}
+
+func (s *NovelService) attachCategories(novel *model.Novel, names []string) {
+	for _, name := range names {
+		if c, err := s.categoryRepo.FindByNameIgnoreCase(name); err == nil {
+			novel.Categories = append(novel.Categories, *c)
+		}
+	}
+}
+
+func (s *NovelService) attachGenres(novel *model.Novel, names []string) {
+	for _, name := range names {
+		if g, err := s.genreRepo.FindByNameIgnoreCase(name); err == nil {
+			novel.Genres = append(novel.Genres, *g)
+		}
+	}
+}
+
+func (s *NovelService) attachTags(novel *model.Novel, names []string) {
+	for _, name := range names {
+		if t, err := s.tagRepo.FindByNameIgnoreCase(name); err == nil {
+			novel.Tags = append(novel.Tags, *t)
+		}
+	}
+}
+
+// ─── Admin helpers ────────────────────────────────────────────────────────────
+
+func (s *NovelService) Count() int64              { return s.novelRepo.Count() }
+func (s *NovelService) CountUpdatedToday() int64  { return s.novelRepo.CountUpdatedAfter(time.Now().Add(-24 * time.Hour)) }
+
+

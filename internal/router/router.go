@@ -1,0 +1,101 @@
+package router
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"github.com/vippro67/novel-vip-backend-go/internal/handler"
+	"github.com/vippro67/novel-vip-backend-go/internal/middleware"
+)
+
+// Setup registers all routes on the Gin engine.
+func Setup(
+	engine *gin.Engine,
+	rdb *redis.Client,
+	allowedOrigins string,
+	authH *handler.AuthHandler,
+	novelH *handler.NovelHandler,
+	chapterH *handler.ChapterHandler,
+) {
+	origins := strings.Split(allowedOrigins, ",")
+
+	// Global middleware
+	engine.Use(middleware.CORS(origins))
+	engine.Use(middleware.Logger())
+	engine.Use(middleware.RateLimit(rdb))
+	//engine.Use(middleware.JWTAuth())
+	engine.Use(gin.Recovery())
+
+	// Health check
+	engine.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+
+	api := engine.Group("/api")
+
+	// ── Auth ────────────────────────────────────────────────────────────────────
+	auth := api.Group("/auth")
+	{
+		auth.POST("/signin", authH.Signin)
+		auth.POST("/signup", authH.Signup)
+		auth.GET("/verify-email", authH.VerifyEmail)
+		auth.POST("/refresh", authH.Refresh)
+		auth.POST("/signout", authH.Signout)
+		auth.POST("/google/verify", authH.GoogleVerify)
+		auth.POST("/google", authH.GoogleLogin)
+		auth.POST("/change-password", middleware.RequireAuth(), authH.ChangePassword)
+	}
+
+	// ── Novels ──────────────────────────────────────────────────────────────────
+	novels := api.Group("/novels")
+	{
+		// Public reads
+		novels.GET("", novelH.GetAll)
+		novels.GET("/hot", novelH.GetHot)
+		novels.GET("/hot/stats", novelH.GetHotStats)
+		novels.GET("/top-rated", novelH.GetTopRated)
+		novels.GET("/top-rated/stats", novelH.GetTopRatedStats)
+		novels.GET("/latest-updates", novelH.GetLatestUpdated)
+		novels.GET("/latest-updates/stats", novelH.GetLatestUpdatesStats)
+		novels.GET("/search", novelH.Search)
+		novels.GET("/suggest", novelH.Suggest)
+		novels.GET("/:id", novelH.GetByID)
+		novels.GET("/slug/:slug", novelH.GetBySlug)
+		novels.GET("/category/:id", novelH.GetByCategory)
+		novels.GET("/genre/:id", novelH.GetByGenre)
+		novels.GET("/tag/:id", novelH.GetByTag)
+		novels.GET("/status/:status", novelH.GetByStatus)
+		novels.GET("/:id/chapters", novelH.GetChapters)
+
+		// Authenticated writes (AUTHOR or ADMIN)
+		authorAdmin := novels.Group("", middleware.RequireAuth(), middleware.RequireRole("AUTHOR", "ADMIN"))
+		{
+			authorAdmin.POST("", novelH.Create)
+			authorAdmin.PUT("/:id", novelH.Update)
+			authorAdmin.PUT("/:id/cover", novelH.UpdateCover)
+			authorAdmin.DELETE("/:id", novelH.Delete)
+			authorAdmin.POST("/import-epub", novelH.ImportEpub)
+			authorAdmin.POST("/:id/import-epub", novelH.AddChaptersFromEpub)
+		}
+
+		// Any authenticated user
+		novels.PUT("/:id/rating", middleware.RequireAuth(), novelH.UpdateRating)
+	}
+
+	// ── Chapters ────────────────────────────────────────────────────────────────
+	chapters := api.Group("/chapters")
+	{
+		chapters.GET("/:id", chapterH.GetByID)
+		chapters.GET("/novel/:novelId/number/:number", chapterH.GetByNumber)
+
+		authorAdmin := chapters.Group("", middleware.RequireAuth(), middleware.RequireRole("AUTHOR", "ADMIN"))
+		{
+			authorAdmin.POST("", chapterH.Create)
+			authorAdmin.PUT("/:id/info", chapterH.UpdateInfo)
+			authorAdmin.PUT("/:id/content", chapterH.UpdateContent)
+			authorAdmin.DELETE("/:id", chapterH.Delete)
+		}
+	}
+}

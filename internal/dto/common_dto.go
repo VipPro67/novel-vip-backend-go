@@ -1,0 +1,149 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// ─── User DTOs ────────────────────────────────────────────────────────────────
+
+type UserDTO struct {
+	ID                uuid.UUID `json:"id"`
+	Username          string    `json:"username"`
+	Email             string    `json:"email"`
+	FullName          string    `json:"fullName"`
+	Avatar            string    `json:"avatar"`
+	EmailVerified     bool      `json:"emailVerified"`
+	Wallet            int64     `json:"wallet"`
+	CultivationPoints int64     `json:"cultivationPoints"`
+	DisplayRankEffect bool      `json:"displayRankEffect"`
+	Roles             []string  `json:"roles"`
+	CreatedAt         time.Time `json:"createdAt"`
+}
+
+type UpdateUserRequest struct {
+	FullName string `json:"fullName"`
+	Avatar   string `json:"avatar"`
+}
+
+// ─── Comment DTOs ─────────────────────────────────────────────────────────────
+
+type CommentCreateRequest struct {
+	Content   string     `json:"content" binding:"required"`
+	NovelID   *uuid.UUID `json:"novelId"`
+	ChapterID *uuid.UUID `json:"chapterId"`
+	ParentID  *uuid.UUID `json:"parentId"`
+}
+
+type CommentDTO struct {
+	ID        uuid.UUID    `json:"id"`
+	Content   string       `json:"content"`
+	IsEdited  bool         `json:"isEdited"`
+	LikeCount int          `json:"likeCount"`
+	User      *UserSummaryDTO `json:"user,omitempty"`
+	NovelID   *uuid.UUID   `json:"novelId,omitempty"`
+	ChapterID *uuid.UUID   `json:"chapterId,omitempty"`
+	ParentID  *uuid.UUID   `json:"parentId,omitempty"`
+	Replies   []CommentDTO `json:"replies,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
+}
+
+// ─── Rating DTOs ──────────────────────────────────────────────────────────────
+
+type RatingCreateRequest struct {
+	Score   int    `json:"score" binding:"required,min=1,max=5"`
+	Comment string `json:"comment"`
+}
+
+type RatingDTO struct {
+	ID        uuid.UUID       `json:"id"`
+	Score     int             `json:"score"`
+	Comment   string          `json:"comment"`
+	User      *UserSummaryDTO `json:"user,omitempty"`
+	NovelID   uuid.UUID       `json:"novelId"`
+	CreatedAt time.Time       `json:"createdAt"`
+}
+
+// ─── Review DTOs ──────────────────────────────────────────────────────────────
+
+type ReviewCreateRequest struct {
+	Title   string `json:"title" binding:"required"`
+	Content string `json:"content" binding:"required"`
+	Score   int    `json:"score" binding:"required,min=1,max=5"`
+}
+
+type ReviewDTO struct {
+	ID        uuid.UUID       `json:"id"`
+	Title     string          `json:"title"`
+	Content   string          `json:"content"`
+	Score     int             `json:"score"`
+	Helpful   int             `json:"helpful"`
+	User      *UserSummaryDTO `json:"user,omitempty"`
+	NovelID   uuid.UUID       `json:"novelId"`
+	CreatedAt time.Time       `json:"createdAt"`
+}
+
+// ─── Bookmark DTOs ────────────────────────────────────────────────────────────
+
+type BookmarkCreateRequest struct {
+	NovelID   uuid.UUID  `json:"novelId" binding:"required"`
+	ChapterID *uuid.UUID `json:"chapterId"`
+	Note      string     `json:"note"`
+	Label     string     `json:"label"`
+}
+
+type BookmarkDTO struct {
+	ID        uuid.UUID  `json:"id"`
+	NovelID   uuid.UUID  `json:"novelId"`
+	ChapterID *uuid.UUID `json:"chapterId,omitempty"`
+	Note      string     `json:"note"`
+	Label     string     `json:"label"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+// ─── Notification DTOs ────────────────────────────────────────────────────────
+
+type NotificationDTO struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	Content   string    `json:"content"`
+	Type      string    `json:"type"`
+	IsRead    bool      `json:"isRead"`
+	Link      string    `json:"link"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// ─── System Job DTO ───────────────────────────────────────────────────────────
+
+type SystemJobDTO struct {
+	ID            uuid.UUID `json:"id"`
+	JobType       string    `json:"jobType"`
+	Status        string    `json:"status"`
+	StatusMessage string    `json:"statusMessage"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// ─── Reading History DTOs ─────────────────────────────────────────────────────
+
+type ReadingHistoryDTO struct {
+	ID        uuid.UUID    `json:"id"`
+	Progress  float64      `json:"progress"`
+	LastPage  int          `json:"lastPage"`
+	Novel     *NovelDTO    `json:"novel,omitempty"`
+	Chapter   *ChapterDTO  `json:"chapter,omitempty"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+}
+
+// ─── Admin Dashboard ──────────────────────────────────────────────────────────
+
+type DashboardStatsDTO struct {
+	TotalUsers     int64   `json:"totalUsers"`
+	TotalNovels    int64   `json:"totalNovels"`
+	TotalChapters  int64   `json:"totalChapters"`
+	TotalViews     int64   `json:"totalViews"`
+	NewUsersToday  int64   `json:"newUsersToday"`
+	NewNovelsToday int64   `json:"newNovelsToday"`
+	ActiveUsers    int64   `json:"activeUsers"`
+	AvgRating      float64 `json:"avgRating"`
+}
