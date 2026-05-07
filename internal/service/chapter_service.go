@@ -13,19 +13,33 @@ import (
 )
 
 type ChapterService struct {
-	chapterRepo *repository.ChapterRepository
-	novelRepo   *repository.NovelRepository
-	fileRepo    *repository.FileMetadataRepository
-	store       storage.Provider
+	chapterRepo      *repository.ChapterRepository
+	novelRepo        *repository.NovelRepository
+	fileRepo         *repository.FileMetadataRepository
+	chapterUnlockRepo *repository.ChapterUnlockRepository
+	userRepo         *repository.UserRepository
+	systemJobRepo    *repository.SystemJobRepository
+	store            storage.Provider
 }
 
 func NewChapterService(
 	chapterRepo *repository.ChapterRepository,
 	novelRepo *repository.NovelRepository,
 	fileRepo *repository.FileMetadataRepository,
+	chapterUnlockRepo *repository.ChapterUnlockRepository,
+	userRepo *repository.UserRepository,
+	systemJobRepo *repository.SystemJobRepository,
 	store storage.Provider,
 ) *ChapterService {
-	return &ChapterService{chapterRepo: chapterRepo, novelRepo: novelRepo, fileRepo: fileRepo, store: store}
+	return &ChapterService{
+		chapterRepo:      chapterRepo,
+		novelRepo:        novelRepo,
+		fileRepo:         fileRepo,
+		chapterUnlockRepo: chapterUnlockRepo,
+		userRepo:         userRepo,
+		systemJobRepo:    systemJobRepo,
+		store:            store,
+	}
 }
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
@@ -183,6 +197,174 @@ func (s *ChapterService) GetLastChapterNumber(novelID uuid.UUID) int {
 
 func (s *ChapterService) TotalCount() int64 { return s.chapterRepo.TotalCount() }
 
+func (s *ChapterService) UnlockChapter(novelID uuid.UUID, chapterNumber int, userID uuid.UUID) (*dto.ChapterDetailDTO, error) {
+	c, err := s.chapterRepo.FindByNovelAndNumber(novelID, chapterNumber)
+	if err != nil {
+		return nil, fmt.Errorf("chapter not found")
+	}
+	if c.Price <= 0 {
+		return nil, fmt.Errorf("chapter is free")
+	}
+	if s.chapterUnlockRepo.ExistsByUserIDAndChapterID(userID, c.ID) {
+		d := mapChapterDetail(c, true)
+		if c.JsonFile != nil {
+			content, _ := s.loadChapterContent(c.JsonFile)
+			d.Content = content
+		}
+		return &d, nil
+	}
+
+	user, err := s.userRepo.FindByID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("user not found")
+	}
+	if user.Wallet < int64(c.Price) {
+		return nil, fmt.Errorf("insufficient balance")
+	}
+
+	user.Wallet -= int64(c.Price)
+	if err := s.userRepo.Save(user); err != nil {
+		return nil, err
+	}
+
+	unlock := &model.ChapterUnlock{
+		UserID:    userID,
+		ChapterID: c.ID,
+		PricePaid: c.Price,
+	}
+	if err := s.chapterUnlockRepo.Save(unlock); err != nil {
+		return nil, err
+	}
+
+	d := mapChapterDetail(c, true)
+	if c.JsonFile != nil {
+		content, _ := s.loadChapterContent(c.JsonFile)
+		d.Content = content
+	}
+	return &d, nil
+}
+
+func (s *ChapterService) ReindexChapterNumbers(novelID uuid.UUID) (int, error) {
+	chapters, _, err := s.chapterRepo.FindByNovel(novelID, 0, 10000, "chapter_number", "asc")
+	if err != nil {
+		return 0, err
+	}
+	// First set them to negative to avoid unique constraint issues
+	for i := range chapters {
+		chapters[i].ChapterNumber = -(i + 1)
+		s.chapterRepo.Save(&chapters[i])
+	}
+	// Then set them to proper positive 1-indexed numbers
+	for i := range chapters {
+		chapters[i].ChapterNumber = i + 1
+		s.chapterRepo.Save(&chapters[i])
+	}
+	s.novelRepo.UpdateChapterCount(novelID, int64(len(chapters)))
+	return len(chapters), nil
+}
+
+func (s *ChapterService) EnqueueChapterAudio(chapterID, userID uuid.UUID) (bool, error) {
+	c, err := s.chapterRepo.FindByID(chapterID)
+	if err != nil {
+		return false, err
+	}
+	if c.AudioFile != nil {
+		return false, nil // already exists
+	}
+
+	job := &model.SystemJob{
+		JobType:       model.SystemJobTypeChapterAudio,
+		Status:        model.SystemJobStatusQueued,
+		UserID:        &userID,
+		NovelID:       &c.NovelID,
+		ChapterID:     &c.ID,
+		ChapterNumber: c.ChapterNumber,
+		StatusMessage: "Queued chapter audio generation",
+	}
+	// Here you would publish to message queue
+	return true, s.systemJobRepo.Save(job)
+}
+
+func (s *ChapterService) GetChapterJsonMetadata(id uuid.UUID) (*dto.FileMetadataDTO, error) {
+	c, err := s.chapterRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c.JsonFile == nil {
+		return nil, fmt.Errorf("json file not found")
+	}
+	return &dto.FileMetadataDTO{
+		ID: c.JsonFile.ID, FileName: c.JsonFile.FileName,
+		FileURL: c.JsonFile.FileURL, ContentType: c.JsonFile.ContentType,
+		Size: c.JsonFile.Size,
+	}, nil
+}
+
+func (s *ChapterService) GetChapterAudioMetadata(id uuid.UUID) (*dto.FileMetadataDTO, error) {
+	c, err := s.chapterRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if c.AudioFile == nil {
+		return nil, fmt.Errorf("audio file not found")
+	}
+	return &dto.FileMetadataDTO{
+		ID: c.AudioFile.ID, FileName: c.AudioFile.FileName,
+		FileURL: c.AudioFile.FileURL, ContentType: c.AudioFile.ContentType,
+		Size: c.AudioFile.Size,
+	}, nil
+}
+
+func (s *ChapterService) UploadOneAdvanced(novelID uuid.UUID, data []byte, fileName, contentType string, chapterNumber int, title string, overwrite bool) (*dto.UploadChapterResult, error) {
+	// Dummy text to html conversion
+	html := fmt.Sprintf("<p>%s</p>", string(data))
+	if title == "" {
+		title = fmt.Sprintf("Chapter %d", chapterNumber)
+	}
+
+	req := dto.CreateChapterRequest{
+		NovelID:       novelID,
+		ChapterNumber: chapterNumber,
+		Title:         title,
+		ContentHTML:   html,
+	}
+
+	// check if exists
+	existing, err := s.chapterRepo.FindByNovelAndNumber(novelID, chapterNumber)
+	if err == nil {
+		if !overwrite {
+			return &dto.UploadChapterResult{FileName: fileName, ChapterNumber: chapterNumber, Title: title, Status: "FAILED", ErrorMessage: "Chapter exists"}, nil
+		}
+		// overwrite
+		_, err = s.UpdateContent(existing.ID, dto.UpdateChapterContentRequest{ContentHTML: html})
+		if err != nil {
+			return &dto.UploadChapterResult{FileName: fileName, ChapterNumber: chapterNumber, Title: title, Status: "FAILED", ErrorMessage: err.Error()}, nil
+		}
+		return &dto.UploadChapterResult{FileName: fileName, ChapterNumber: chapterNumber, Title: title, Status: "SUCCESS"}, nil
+	}
+
+	// Create new
+	// Note: authorID would be passed from context, we use zero UUID here for simplicity or change signature.
+	_, err = s.Create(req, uuid.Nil)
+	if err != nil {
+		return &dto.UploadChapterResult{FileName: fileName, ChapterNumber: chapterNumber, Title: title, Status: "FAILED", ErrorMessage: err.Error()}, nil
+	}
+	return &dto.UploadChapterResult{FileName: fileName, ChapterNumber: chapterNumber, Title: title, Status: "SUCCESS"}, nil
+}
+
+func (s *ChapterService) UploadManyAdvanced(novelID uuid.UUID, files []map[string]interface{}, overwrite bool) ([]dto.UploadChapterResult, error) {
+	var results []dto.UploadChapterResult
+	for i, f := range files {
+		data := f["data"].([]byte)
+		fileName := f["fileName"].(string)
+		contentType := f["contentType"].(string)
+		chapterNum := i + 1 // dummy extract
+		res, _ := s.UploadOneAdvanced(novelID, data, fileName, contentType, chapterNum, "", overwrite)
+		results = append(results, *res)
+	}
+	return results, nil
+}
+
 // ─── Private helpers ──────────────────────────────────────────────────────────
 
 type chapterContent struct {
@@ -250,6 +432,15 @@ func mapChapter(c *model.Chapter) dto.ChapterDTO {
 			FileURL: c.AudioFile.FileURL, ContentType: c.AudioFile.ContentType,
 			Size: c.AudioFile.Size,
 		}
+	}
+	return d
+}
+
+func mapChapterDetail(c *model.Chapter, isUnlocked bool) dto.ChapterDetailDTO {
+	d := dto.ChapterDetailDTO{
+		ChapterDTO: mapChapter(c),
+		IsLocked:   c.Price > 0 && !isUnlocked,
+		IsUnlocked: isUnlocked,
 	}
 	return d
 }

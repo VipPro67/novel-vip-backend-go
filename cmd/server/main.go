@@ -55,13 +55,13 @@ func main() {
 	tagRepo := repository.NewTagRepository(db)
 	chapterRepo := repository.NewChapterRepository(db)
 	fileRepo := repository.NewFileMetadataRepository(db)
-
+	chapterUnlockRepo := repository.NewChapterUnlockRepository(db)
 	// ── JWT utility ───────────────────────────────────────────────────────────────
 	jwtUtil := util.NewJWTUtil(cfg.JWT.Secret, cfg.JWT.ExpirationMs)
 
 	// ── Services ──────────────────────────────────────────────────────────────────
 	authSvc := service.NewAuthService(userRepo, roleRepo, refreshTokenRepo, systemJobRepo, jwtUtil, cfg)
-	chapterSvc := service.NewChapterService(chapterRepo, novelRepo, fileRepo, store)
+	chapterSvc := service.NewChapterService(chapterRepo, novelRepo, fileRepo, chapterUnlockRepo, userRepo, systemJobRepo, store)
 	novelSvc := service.NewNovelService(novelRepo, categoryRepo, genreRepo, tagRepo, chapterRepo, fileRepo, store)
 
 	// ── Handlers ──────────────────────────────────────────────────────────────────

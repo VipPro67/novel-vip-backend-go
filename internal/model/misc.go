@@ -83,6 +83,7 @@ const (
 	SystemJobTypeEpubImport        SystemJobType = "EPUB_IMPORT"
 	SystemJobTypeNovelSync         SystemJobType = "NOVEL_SYNC"
 	SystemJobTypeTTS               SystemJobType = "TTS_GENERATION"
+	SystemJobTypeChapterAudio      SystemJobType = "CHAPTER_AUDIO"
 )
 
 // SystemJob maps to `system_jobs` table
@@ -94,6 +95,8 @@ type SystemJob struct {
 	StatusMessage string          `gorm:"type:text" json:"statusMessage"`
 	Payload       string          `gorm:"type:text" json:"payload"` // JSON payload
 
-	UserID  *uuid.UUID `gorm:"type:uuid;index" json:"userId,omitempty"`
-	NovelID *uuid.UUID `gorm:"type:uuid;index" json:"novelId,omitempty"`
+	UserID        *uuid.UUID `gorm:"type:uuid;index" json:"userId,omitempty"`
+	NovelID       *uuid.UUID `gorm:"type:uuid;index" json:"novelId,omitempty"`
+	ChapterID     *uuid.UUID `gorm:"type:uuid;index" json:"chapterId,omitempty"`
+	ChapterNumber int        `json:"chapterNumber,omitempty"`
 }

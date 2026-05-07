@@ -45,7 +45,17 @@ type ChapterDTO struct {
 
 type ChapterDetailDTO struct {
 	ChapterDTO
-	Content string `json:"content"` // fetched from JSON file
+	Content    string `json:"content"` // fetched from JSON file
+	IsLocked   bool   `json:"isLocked"`
+	IsUnlocked bool   `json:"isUnlocked"`
+}
+
+type UploadChapterResult struct {
+	FileName      string `json:"fileName"`
+	ChapterNumber int    `json:"chapterNumber"`
+	Title         string `json:"title"`
+	Status        string `json:"status"` // "SUCCESS" or "FAILED"
+	ErrorMessage  string `json:"errorMessage,omitempty"`
 }
 
 type ChapterPageResult struct {

@@ -89,6 +89,13 @@ func Setup(
 	{
 		chapters.GET("/:id", chapterH.GetByID)
 		chapters.GET("/novel/:novelId/number/:number", chapterH.GetByNumber)
+		chapters.GET("/novel/slug/:slug/chapter/:chapterNumber", chapterH.GetByNumberSlug)
+		chapters.GET("/:id/json-metadata", chapterH.GetJsonMetadata)
+		chapters.GET("/:id/audio-metadata", chapterH.GetAudioMetadata)
+
+		// Any authenticated user
+		chapters.GET("/:id/audio", middleware.RequireAuth(), chapterH.CreateChapterAudio)
+		chapters.POST("/novel/:novelId/chapter/:chapterNumber/unlock", middleware.RequireAuth(), chapterH.UnlockChapter)
 
 		authorAdmin := chapters.Group("", middleware.RequireAuth(), middleware.RequireRole("AUTHOR", "ADMIN"))
 		{
@@ -96,6 +103,9 @@ func Setup(
 			authorAdmin.PUT("/:id/info", chapterH.UpdateInfo)
 			authorAdmin.PUT("/:id/content", chapterH.UpdateContent)
 			authorAdmin.DELETE("/:id", chapterH.Delete)
+			authorAdmin.POST("/upload", chapterH.UploadOne)
+			authorAdmin.POST("/upload/batch", chapterH.UploadBatch)
+			authorAdmin.POST("/novel/:novelId/reindex", chapterH.ReindexChapterNumbers)
 		}
 	}
 }
