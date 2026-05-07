@@ -53,6 +53,18 @@ func (s *ChapterService) GetByID(id uuid.UUID) (*dto.ChapterDTO, error) {
 	return &d, nil
 }
 
+func (s *ChapterService) GetByNovelID(novelID uuid.UUID) ([]dto.ChapterDTO, error) {
+	chapters, err := s.chapterRepo.FindAllByNovelID(novelID)
+	if err != nil {
+		return nil, err
+	}
+	dtos := make([]dto.ChapterDTO, 0, len(chapters))
+	for _, c := range chapters {
+		dtos = append(dtos, mapChapter(&c))
+	}
+	return dtos, nil
+}
+
 func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.ChapterDetailDTO, error) {
 	c, err := s.chapterRepo.FindByNovelAndNumber(novelID, num)
 	if err != nil {

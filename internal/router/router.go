@@ -18,6 +18,9 @@ func Setup(
 	authH *handler.AuthHandler,
 	novelH *handler.NovelHandler,
 	chapterH *handler.ChapterHandler,
+	favoriteH *handler.FavoriteHandler,
+	ratingH *handler.RatingHandler,
+	userH *handler.UserHandler,
 ) {
 	origins := strings.Split(allowedOrigins, ",")
 
@@ -25,7 +28,7 @@ func Setup(
 	engine.Use(middleware.CORS(origins))
 	engine.Use(middleware.Logger())
 	engine.Use(middleware.RateLimit(rdb))
-	//engine.Use(middleware.JWTAuth())
+	engine.Use(middleware.JWTAuth())
 	engine.Use(gin.Recovery())
 
 	// Health check
@@ -88,6 +91,7 @@ func Setup(
 	chapters := api.Group("/chapters")
 	{
 		chapters.GET("/:id", chapterH.GetByID)
+		chapters.GET("/novel/:novelId", chapterH.GetByNovelID)
 		chapters.GET("/novel/:novelId/number/:number", chapterH.GetByNumber)
 		chapters.GET("/novel/slug/:slug/chapter/:chapterNumber", chapterH.GetByNumberSlug)
 		chapters.GET("/:id/json-metadata", chapterH.GetJsonMetadata)
@@ -106,6 +110,50 @@ func Setup(
 			authorAdmin.POST("/upload", chapterH.UploadOne)
 			authorAdmin.POST("/upload/batch", chapterH.UploadBatch)
 			authorAdmin.POST("/novel/:novelId/reindex", chapterH.ReindexChapterNumbers)
+		}
+	}
+
+	// ── Favorites ───────────────────────────────────────────────────────────────
+	favorites := api.Group("/favorites")
+	{
+		favorites.GET("", middleware.RequireAuth(), favoriteH.GetUserFavorites)
+		favorites.POST("/:novelId", middleware.RequireAuth(), favoriteH.AddToFavorites)
+		favorites.DELETE("/:novelId", middleware.RequireAuth(), favoriteH.RemoveFromFavorites)
+		favorites.GET("/:novelId/status", middleware.RequireAuth(), favoriteH.CheckFavoriteStatus)
+		favorites.GET("/:novelId/count", favoriteH.GetFavoriteCount)
+	}
+
+	// ── Ratings ─────────────────────────────────────────────────────────────────
+	ratings := api.Group("/ratings")
+	{
+		ratings.GET("/novel/:novelId", ratingH.GetNovelRatings)
+		ratings.POST("/novel/:novelId", middleware.RequireAuth(), ratingH.RateNovel)
+		ratings.GET("/novel/:novelId/user", middleware.RequireAuth(), ratingH.GetUserRating)
+		ratings.DELETE("/novel/:novelId", middleware.RequireAuth(), ratingH.DeleteRating)
+		ratings.GET("/novel/:novelId/stats", ratingH.GetRatingStats)
+		ratings.GET("/novel/:novelId/summary", ratingH.GetRatingSummary)
+		ratings.PUT("/:id", middleware.RequireAuth(), ratingH.UpdateRating)
+		ratings.GET("/user/:userId", ratingH.GetUserRatings)
+		ratings.GET("/novel/:novelId/user/:userId", ratingH.GetUserNovelRating)
+		ratings.GET("/novel/:novelId/distribution", ratingH.GetRatingDistribution)
+	}
+
+	// ── Users ───────────────────────────────────────────────────────────────────
+	users := api.Group("/users")
+	{
+		// Authenticated user routes
+		users.GET("/profile", middleware.RequireAuth(), userH.GetUserProfile)
+		users.PUT("/profile", middleware.RequireAuth(), userH.UpdateUserProfile)
+		users.PUT("/change-password", middleware.RequireAuth(), userH.ChangePassword)
+
+		// Admin routes
+		adminUsers := users.Group("", middleware.RequireAuth(), middleware.RequireRole("ADMIN"))
+		{
+			adminUsers.GET("", userH.GetAllUsers)
+			adminUsers.GET("/search", userH.SearchUsers)
+			adminUsers.GET("/:id", userH.GetUserById)
+			adminUsers.PUT("/:id/roles", userH.UpdateUserRoles)
+			adminUsers.DELETE("/:id", userH.DeleteUser)
 		}
 	}
 }

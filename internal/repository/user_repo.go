@@ -75,3 +75,45 @@ func (r *UserRepository) FindAll(offset, limit int) ([]model.User, int64, error)
 	err := r.db.Preload("Roles").Offset(offset).Limit(limit).Find(&users).Error
 	return users, total, err
 }
+
+func (r *UserRepository) SearchUsers(username, email, role string, active *bool, offset, limit int, sortBy, sortDir string) ([]model.User, int64, error) {
+	var users []model.User
+	var total int64
+
+	query := r.db.Model(&model.User{})
+
+	if username != "" {
+		query = query.Where("username ILIKE ?", "%"+username+"%")
+	}
+	if email != "" {
+		query = query.Where("email ILIKE ?", "%"+email+"%")
+	}
+	if active != nil {
+		query = query.Where("email_verified = ?", *active)
+	}
+	if role != "" {
+		query = query.Joins("JOIN user_roles ON user_roles.user_id = users.id").
+			Joins("JOIN roles ON roles.id = user_roles.role_id").
+			Where("roles.name = ?", role)
+	}
+
+	err := query.Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if sortBy == "" {
+		sortBy = "id"
+	}
+	if sortDir == "" {
+		sortDir = "asc"
+	}
+	order := sortBy + " " + sortDir
+
+	err = query.Preload("Roles").Order(order).Offset(offset).Limit(limit).Find(&users).Error
+	return users, total, err
+}
+
+func (r *UserRepository) UpdateRoles(u *model.User, roles []model.Role) error {
+	return r.db.Model(u).Association("Roles").Replace(roles)
+}

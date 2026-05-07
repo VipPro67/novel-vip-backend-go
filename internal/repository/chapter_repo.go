@@ -18,6 +18,20 @@ func (r *ChapterRepository) FindByID(id uuid.UUID) (*model.Chapter, error) {
 	return &c, err
 }
 
+func (r *ChapterRepository) FindByNovelAndSlug(novelID uuid.UUID, slug string) (*model.Chapter, error) {
+	var c model.Chapter
+	err := r.db.Preload("JsonFile").Preload("AudioFile").
+		Where("novel_id = ? AND slug = ?", novelID, slug).First(&c).Error
+	return &c, err
+}
+
+// find by novel id
+func (r *ChapterRepository) FindAllByNovelID(novelID uuid.UUID) ([]model.Chapter, error) {
+	var chapters []model.Chapter
+	err := r.db.Where("novel_id = ?", novelID).Find(&chapters).Error
+	return chapters, err
+}
+
 func (r *ChapterRepository) FindByNovelAndNumber(novelID uuid.UUID, num int) (*model.Chapter, error) {
 	var c model.Chapter
 	err := r.db.Preload("JsonFile").Preload("AudioFile").
@@ -44,8 +58,8 @@ func (r *ChapterRepository) MaxChapterNumber(novelID uuid.UUID) int {
 	return max
 }
 
-func (r *ChapterRepository) Save(c *model.Chapter) error      { return r.db.Save(c).Error }
-func (r *ChapterRepository) Delete(c *model.Chapter) error    { return r.db.Delete(c).Error }
+func (r *ChapterRepository) Save(c *model.Chapter) error   { return r.db.Save(c).Error }
+func (r *ChapterRepository) Delete(c *model.Chapter) error { return r.db.Delete(c).Error }
 func (r *ChapterRepository) CreateBatch(cs []model.Chapter) error {
 	return r.db.CreateInBatches(cs, 50).Error
 }

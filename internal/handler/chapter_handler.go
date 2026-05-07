@@ -34,6 +34,21 @@ func (h *ChapterHandler) GetByID(c *gin.Context) {
 	resp.OK(c, "Chapter retrieved successfully", chapter)
 }
 
+// GET /api/chapters/novel/:novelId
+func (h *ChapterHandler) GetByNovelID(c *gin.Context) {
+	novelID, err := uuid.Parse(c.Param("novelId"))
+	if err != nil {
+		resp.Fail(c, http.StatusBadRequest, "Invalid novel ID")
+		return
+	}
+	chapters, err := h.svc.GetByNovelID(novelID)
+	if err != nil {
+		resp.Fail(c, http.StatusNotFound, "Chapters not found")
+		return
+	}
+	resp.OK(c, "Chapters retrieved successfully", chapters)
+}
+
 // GET /api/chapters/novel/:novelId/number/:number
 func (h *ChapterHandler) GetByNumber(c *gin.Context) {
 	novelID, err := uuid.Parse(c.Param("novelId"))

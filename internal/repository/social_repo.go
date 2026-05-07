@@ -73,6 +73,45 @@ func (r *RatingRepository) AvgByNovel(novelID uuid.UUID) float64 {
 func (r *RatingRepository) Save(rating *model.Rating) error  { return r.db.Save(rating).Error }
 func (r *RatingRepository) Delete(rating *model.Rating) error { return r.db.Delete(rating).Error }
 
+func (r *RatingRepository) FindByID(id uuid.UUID) (*model.Rating, error) {
+	var rating model.Rating
+	err := r.db.Preload("User").First(&rating, "id = ?", id).Error
+	return &rating, err
+}
+
+func (r *RatingRepository) FindByUser(userID uuid.UUID, offset, limit int) ([]model.Rating, int64, error) {
+	var ratings []model.Rating
+	var total int64
+	r.db.Model(&model.Rating{}).Where("user_id = ?", userID).Count(&total)
+	err := r.db.Preload("Novel").Where("user_id = ?", userID).
+		Order("created_at DESC").Offset(offset).Limit(limit).Find(&ratings).Error
+	return ratings, total, err
+}
+
+func (r *RatingRepository) CountByNovel(novelID uuid.UUID) int64 {
+	var count int64
+	r.db.Model(&model.Rating{}).Where("novel_id = ?", novelID).Count(&count)
+	return count
+}
+
+func (r *RatingRepository) GetRatingDistribution(novelID uuid.UUID) map[int]int64 {
+	type Result struct {
+		Score int
+		Count int64
+	}
+	var results []Result
+	r.db.Model(&model.Rating{}).Select("score, count(*) as count").Where("novel_id = ?", novelID).Group("score").Scan(&results)
+
+	dist := make(map[int]int64)
+	for i := 1; i <= 5; i++ {
+		dist[i] = 0
+	}
+	for _, res := range results {
+		dist[res.Score] = res.Count
+	}
+	return dist
+}
+
 // ─── Review ───────────────────────────────────────────────────────────────────
 
 type ReviewRepository struct{ db *gorm.DB }
@@ -119,6 +158,12 @@ func (r *FavoriteRepository) FindByUser(userID uuid.UUID, offset, limit int) ([]
 
 func (r *FavoriteRepository) Save(f *model.Favorite) error  { return r.db.Save(f).Error }
 func (r *FavoriteRepository) Delete(f *model.Favorite) error { return r.db.Delete(f).Error }
+
+func (r *FavoriteRepository) CountByNovel(novelID uuid.UUID) int64 {
+	var count int64
+	r.db.Model(&model.Favorite{}).Where("novel_id = ?", novelID).Count(&count)
+	return count
+}
 
 // ─── Bookmark ─────────────────────────────────────────────────────────────────
 

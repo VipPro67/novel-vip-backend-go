@@ -27,6 +27,27 @@ type UpdateUserRequest struct {
 	Avatar   string `json:"avatar"`
 }
 
+type UserSearchRequest struct {
+	Username string `form:"username"`
+	Email    string `form:"email"`
+	Role     string `form:"role"`
+	Active   *bool  `form:"active"`
+	Page     int    `form:"page"`
+	Size     int    `form:"size"`
+	SortBy   string `form:"sortBy"`
+	SortDir  string `form:"sortDir"`
+}
+
+type UserPageResult struct {
+	Content       []UserDTO `json:"content"`
+	TotalElements int64     `json:"totalElements"`
+	TotalPages    int       `json:"totalPages"`
+	CurrentPage   int       `json:"currentPage"`
+	PageSize      int       `json:"pageSize"`
+	HasNext       bool      `json:"hasNext"`
+	HasPrevious   bool      `json:"hasPrevious"`
+}
+
 // ─── Comment DTOs ─────────────────────────────────────────────────────────────
 
 type CommentCreateRequest struct {
@@ -63,6 +84,35 @@ type RatingDTO struct {
 	User      *UserSummaryDTO `json:"user,omitempty"`
 	NovelID   uuid.UUID       `json:"novelId"`
 	CreatedAt time.Time       `json:"createdAt"`
+}
+
+type RatingPageResult struct {
+	Content       []RatingDTO `json:"content"`
+	TotalElements int64       `json:"totalElements"`
+	TotalPages    int         `json:"totalPages"`
+	CurrentPage   int         `json:"currentPage"`
+	PageSize      int         `json:"pageSize"`
+	HasNext       bool        `json:"hasNext"`
+	HasPrevious   bool        `json:"hasPrevious"`
+}
+
+type RatingUpdateRequest struct {
+	Score  int    `json:"score" binding:"required,min=1,max=5"`
+	Review string `json:"review"`
+}
+
+type RatingStatsDTO struct {
+	AverageRating      float64 `json:"averageRating"`
+	TotalRatings       int64   `json:"totalRatings"`
+	RatingDistribution []int   `json:"ratingDistribution"`
+}
+
+type RatingSummaryDTO struct {
+	AverageRating float64          `json:"averageRating"`
+	TotalRatings  int64            `json:"totalRatings"`
+	Distribution  map[int]int64    `json:"distribution"`
+	LatestRating  *RatingDTO       `json:"latestRating,omitempty"`
+	UserRating    *RatingDTO       `json:"userRating,omitempty"`
 }
 
 // ─── Review DTOs ──────────────────────────────────────────────────────────────

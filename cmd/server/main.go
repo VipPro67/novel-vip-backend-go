@@ -56,6 +56,8 @@ func main() {
 	chapterRepo := repository.NewChapterRepository(db)
 	fileRepo := repository.NewFileMetadataRepository(db)
 	chapterUnlockRepo := repository.NewChapterUnlockRepository(db)
+	favRepo := repository.NewFavoriteRepository(db)
+	ratingRepo := repository.NewRatingRepository(db)
 	// ── JWT utility ───────────────────────────────────────────────────────────────
 	jwtUtil := util.NewJWTUtil(cfg.JWT.Secret, cfg.JWT.ExpirationMs)
 
@@ -63,11 +65,17 @@ func main() {
 	authSvc := service.NewAuthService(userRepo, roleRepo, refreshTokenRepo, systemJobRepo, jwtUtil, cfg)
 	chapterSvc := service.NewChapterService(chapterRepo, novelRepo, fileRepo, chapterUnlockRepo, userRepo, systemJobRepo, store)
 	novelSvc := service.NewNovelService(novelRepo, categoryRepo, genreRepo, tagRepo, chapterRepo, fileRepo, store)
+	favSvc := service.NewFavoriteService(favRepo, novelRepo)
+	ratingSvc := service.NewRatingService(ratingRepo, novelRepo, userRepo)
+	userSvc := service.NewUserService(userRepo, roleRepo)
 
 	// ── Handlers ──────────────────────────────────────────────────────────────────
 	authH := handler.NewAuthHandler(authSvc)
 	novelH := handler.NewNovelHandler(novelSvc, chapterSvc)
 	chapterH := handler.NewChapterHandler(chapterSvc)
+	favH := handler.NewFavoriteHandler(favSvc)
+	ratingH := handler.NewRatingHandler(ratingSvc)
+	userH := handler.NewUserHandler(userSvc, authSvc)
 
 	// ── Gin engine ────────────────────────────────────────────────────────────────
 	if cfg.Server.Environment == "production" {
@@ -77,7 +85,7 @@ func main() {
 
 	router.Setup(engine, rdb,
 		cfg.Server.AllowedOrigins,
-		authH, novelH, chapterH,
+		authH, novelH, chapterH, favH, ratingH, userH,
 	)
 
 	addr := ":" + cfg.Server.Port
