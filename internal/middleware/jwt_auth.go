@@ -64,6 +64,26 @@ func JWTAuth() gin.HandlerFunc {
 func RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, exists := c.Get(ContextUserID); !exists {
+			c.SetCookie(
+				"refreshToken",
+				"",
+				-1,
+				"/",
+				"",
+				true,
+				true,
+			)
+
+			c.SetCookie(
+				"accessToken",
+				"",
+				-1,
+				"/",
+				"",
+				true,
+				true,
+			)
+
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Authentication required",
@@ -71,6 +91,7 @@ func RequireAuth() gin.HandlerFunc {
 			})
 			return
 		}
+
 		c.Next()
 	}
 }

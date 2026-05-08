@@ -58,16 +58,16 @@ type CommentCreateRequest struct {
 }
 
 type CommentDTO struct {
-	ID        uuid.UUID    `json:"id"`
-	Content   string       `json:"content"`
-	IsEdited  bool         `json:"isEdited"`
-	LikeCount int          `json:"likeCount"`
+	ID        uuid.UUID       `json:"id"`
+	Content   string          `json:"content"`
+	IsEdited  bool            `json:"isEdited"`
+	LikeCount int             `json:"likeCount"`
 	User      *UserSummaryDTO `json:"user,omitempty"`
-	NovelID   *uuid.UUID   `json:"novelId,omitempty"`
-	ChapterID *uuid.UUID   `json:"chapterId,omitempty"`
-	ParentID  *uuid.UUID   `json:"parentId,omitempty"`
-	Replies   []CommentDTO `json:"replies,omitempty"`
-	CreatedAt time.Time    `json:"createdAt"`
+	NovelID   *uuid.UUID      `json:"novelId,omitempty"`
+	ChapterID *uuid.UUID      `json:"chapterId,omitempty"`
+	ParentID  *uuid.UUID      `json:"parentId,omitempty"`
+	Replies   []CommentDTO    `json:"replies,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
 }
 
 // ─── Rating DTOs ──────────────────────────────────────────────────────────────
@@ -108,11 +108,11 @@ type RatingStatsDTO struct {
 }
 
 type RatingSummaryDTO struct {
-	AverageRating float64          `json:"averageRating"`
-	TotalRatings  int64            `json:"totalRatings"`
-	Distribution  map[int]int64    `json:"distribution"`
-	LatestRating  *RatingDTO       `json:"latestRating,omitempty"`
-	UserRating    *RatingDTO       `json:"userRating,omitempty"`
+	AverageRating float64       `json:"averageRating"`
+	TotalRatings  int64         `json:"totalRatings"`
+	Distribution  map[int]int64 `json:"distribution"`
+	LatestRating  *RatingDTO    `json:"latestRating,omitempty"`
+	UserRating    *RatingDTO    `json:"userRating,omitempty"`
 }
 
 // ─── Review DTOs ──────────────────────────────────────────────────────────────
@@ -164,6 +164,24 @@ type NotificationDTO struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+type CreateNotificationDTO struct {
+	UserID  uuid.UUID `json:"userId" binding:"required"`
+	Title   string    `json:"title" binding:"required"`
+	Content string    `json:"content"`
+	Type    string    `json:"type"`
+	Link    string    `json:"link"`
+}
+
+type NotificationPageResult struct {
+	Content       []NotificationDTO `json:"content"`
+	TotalElements int64             `json:"totalElements"`
+	TotalPages    int               `json:"totalPages"`
+	CurrentPage   int               `json:"currentPage"`
+	PageSize      int               `json:"pageSize"`
+	HasNext       bool              `json:"hasNext"`
+	HasPrevious   bool              `json:"hasPrevious"`
+}
+
 // ─── System Job DTO ───────────────────────────────────────────────────────────
 
 type SystemJobDTO struct {
@@ -174,15 +192,14 @@ type SystemJobDTO struct {
 	CreatedAt     time.Time `json:"createdAt"`
 }
 
-// ─── Reading History DTOs ─────────────────────────────────────────────────────
-
-type ReadingHistoryDTO struct {
-	ID        uuid.UUID    `json:"id"`
-	Progress  float64      `json:"progress"`
-	LastPage  int          `json:"lastPage"`
-	Novel     *NovelDTO    `json:"novel,omitempty"`
-	Chapter   *ChapterDTO  `json:"chapter,omitempty"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+type ReaderSettingsUpdateDTO struct {
+	FontSize         *int     `json:"fontSize"`
+	FontFamily       *string  `json:"fontFamily"`
+	Theme            *string  `json:"theme"`
+	LineHeight       *float64 `json:"lineHeight"`
+	TextAlign        *string  `json:"textAlign"`
+	PageWidth        *int     `json:"pageWidth"`
+	ShowChapterTitle *bool    `json:"showChapterTitle"`
 }
 
 // ─── Admin Dashboard ──────────────────────────────────────────────────────────

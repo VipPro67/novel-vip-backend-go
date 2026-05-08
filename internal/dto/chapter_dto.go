@@ -31,21 +31,25 @@ type UpdateChapterContentRequest struct {
 // ─── Chapter Response DTOs ────────────────────────────────────────────────────
 
 type ChapterDTO struct {
-	ID            uuid.UUID        `json:"id"`
-	ChapterNumber int              `json:"chapterNumber"`
-	Title         string           `json:"title"`
-	Views         int              `json:"views"`
-	Price         int              `json:"price"`
-	NovelID       uuid.UUID        `json:"novelId"`
-	JsonFile      *FileMetadataDTO `json:"jsonFile,omitempty"`
-	AudioFile     *FileMetadataDTO `json:"audioFile,omitempty"`
-	CreatedAt     time.Time        `json:"createdAt"`
-	UpdatedAt     time.Time        `json:"updatedAt"`
+	ID            uuid.UUID `json:"id"`
+	IsActive      bool      `json:"isActive"`
+	IsDeleted     bool      `json:"isDeleted"`
+	CreatedBy     *string   `json:"createdBy"`
+	UpdatedBy     *string   `json:"updatedBy"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	ChapterNumber int       `json:"chapterNumber"`
+	Title         string    `json:"title"`
+	NovelID       uuid.UUID `json:"novelId"`
+	NovelTitle    string    `json:"novelTitle,omitempty"`
+	JsonUrl       *string   `json:"jsonUrl"`
+	AudioUrl      *string   `json:"audioUrl"`
+	Price         int       `json:"price"`
 }
 
 type ChapterDetailDTO struct {
 	ChapterDTO
-	Content    string `json:"content"` // fetched from JSON file
+	Content    string `json:"content,omitempty"`
 	IsLocked   bool   `json:"isLocked"`
 	IsUnlocked bool   `json:"isUnlocked"`
 }

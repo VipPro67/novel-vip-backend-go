@@ -51,6 +51,9 @@ func mapUserSummary(u *model.User) *dto.UserSummaryDTO {
 }
 
 func mapRating(r *model.Rating) dto.RatingDTO {
+	if r == nil {
+		return dto.RatingDTO{}
+	}
 	return dto.RatingDTO{
 		ID:        r.ID,
 		Score:     r.Score,

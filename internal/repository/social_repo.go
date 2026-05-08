@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"errors"
+
 	"github.com/google/uuid"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"gorm.io/gorm"
@@ -40,7 +42,7 @@ func (r *CommentRepository) FindByChapter(chapterID uuid.UUID, offset, limit int
 	return comments, total, err
 }
 
-func (r *CommentRepository) Save(c *model.Comment) error  { return r.db.Save(c).Error }
+func (r *CommentRepository) Save(c *model.Comment) error   { return r.db.Save(c).Error }
 func (r *CommentRepository) Delete(c *model.Comment) error { return r.db.Delete(c).Error }
 
 // ─── Rating ───────────────────────────────────────────────────────────────────
@@ -51,7 +53,15 @@ func NewRatingRepository(db *gorm.DB) *RatingRepository { return &RatingReposito
 
 func (r *RatingRepository) FindByUserAndNovel(userID, novelID uuid.UUID) (*model.Rating, error) {
 	var rating model.Rating
-	err := r.db.Where("user_id = ? AND novel_id = ?", userID, novelID).First(&rating).Error
+
+	err := r.db.
+		Where("user_id = ? AND novel_id = ?", userID, novelID).
+		First(&rating).Error
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+
 	return &rating, err
 }
 
@@ -70,7 +80,7 @@ func (r *RatingRepository) AvgByNovel(novelID uuid.UUID) float64 {
 	return avg
 }
 
-func (r *RatingRepository) Save(rating *model.Rating) error  { return r.db.Save(rating).Error }
+func (r *RatingRepository) Save(rating *model.Rating) error   { return r.db.Save(rating).Error }
 func (r *RatingRepository) Delete(rating *model.Rating) error { return r.db.Delete(rating).Error }
 
 func (r *RatingRepository) FindByID(id uuid.UUID) (*model.Rating, error) {
@@ -132,7 +142,7 @@ func (r *ReviewRepository) FindByID(id uuid.UUID) (*model.Review, error) {
 	return &review, r.db.Preload("User").First(&review, "id = ?", id).Error
 }
 
-func (r *ReviewRepository) Save(rv *model.Review) error  { return r.db.Save(rv).Error }
+func (r *ReviewRepository) Save(rv *model.Review) error   { return r.db.Save(rv).Error }
 func (r *ReviewRepository) Delete(rv *model.Review) error { return r.db.Delete(rv).Error }
 
 // ─── Favorite ─────────────────────────────────────────────────────────────────
@@ -156,7 +166,7 @@ func (r *FavoriteRepository) FindByUser(userID uuid.UUID, offset, limit int) ([]
 	return favs, total, err
 }
 
-func (r *FavoriteRepository) Save(f *model.Favorite) error  { return r.db.Save(f).Error }
+func (r *FavoriteRepository) Save(f *model.Favorite) error   { return r.db.Save(f).Error }
 func (r *FavoriteRepository) Delete(f *model.Favorite) error { return r.db.Delete(f).Error }
 
 func (r *FavoriteRepository) CountByNovel(novelID uuid.UUID) int64 {
@@ -185,7 +195,7 @@ func (r *BookmarkRepository) FindByID(id uuid.UUID) (*model.Bookmark, error) {
 	return &bm, r.db.First(&bm, "id = ?", id).Error
 }
 
-func (r *BookmarkRepository) Save(bm *model.Bookmark) error  { return r.db.Save(bm).Error }
+func (r *BookmarkRepository) Save(bm *model.Bookmark) error   { return r.db.Save(bm).Error }
 func (r *BookmarkRepository) Delete(bm *model.Bookmark) error { return r.db.Delete(bm).Error }
 
 // ─── Notification ─────────────────────────────────────────────────────────────
@@ -205,10 +215,49 @@ func (r *NotificationRepository) FindByUser(userID uuid.UUID, offset, limit int)
 	return notifs, total, err
 }
 
-func (r *NotificationRepository) Save(n *model.Notification) error  { return r.db.Save(n).Error }
+func (r *NotificationRepository) Save(n *model.Notification) error { return r.db.Save(n).Error }
+
+func (r *NotificationRepository) FindByID(id uuid.UUID) (*model.Notification, error) {
+	var n model.Notification
+	err := r.db.First(&n, "id = ?", id).Error
+	return &n, err
+}
+
+func (r *NotificationRepository) Delete(n *model.Notification) error {
+	return r.db.Delete(n).Error
+}
+
+func (r *NotificationRepository) DeleteAllByUser(userID uuid.UUID) error {
+	return r.db.Where("user_id = ?", userID).Delete(&model.Notification{}).Error
+}
+
 func (r *NotificationRepository) MarkAllRead(userID uuid.UUID) error {
 	return r.db.Model(&model.Notification{}).Where("user_id = ?", userID).
 		Update("is_read", true).Error
+}
+
+func (r *NotificationRepository) CountUnread(userID uuid.UUID) int64 {
+	var count int64
+	r.db.Model(&model.Notification{}).Where("user_id = ? AND is_read = false", userID).Count(&count)
+	return count
+}
+
+// ─── ReaderSettings ───────────────────────────────────────────────────────────
+
+type ReaderSettingsRepository struct{ db *gorm.DB }
+
+func NewReaderSettingsRepository(db *gorm.DB) *ReaderSettingsRepository {
+	return &ReaderSettingsRepository{db}
+}
+
+func (r *ReaderSettingsRepository) FindByUser(userID uuid.UUID) (*model.ReaderSettings, error) {
+	var s model.ReaderSettings
+	err := r.db.Where("user_id = ?", userID).First(&s).Error
+	return &s, err
+}
+
+func (r *ReaderSettingsRepository) Save(s *model.ReaderSettings) error {
+	return r.db.Save(s).Error
 }
 
 // ─── ReadingHistory ───────────────────────────────────────────────────────────
@@ -217,6 +266,12 @@ type ReadingHistoryRepository struct{ db *gorm.DB }
 
 func NewReadingHistoryRepository(db *gorm.DB) *ReadingHistoryRepository {
 	return &ReadingHistoryRepository{db}
+}
+
+func (r *ReadingHistoryRepository) FindByID(id uuid.UUID) (*model.ReadingHistory, error) {
+	var rh model.ReadingHistory
+	err := r.db.Preload("Novel").Preload("Chapter").First(&rh, "id = ?", id).Error
+	return &rh, err
 }
 
 func (r *ReadingHistoryRepository) FindByUserAndNovel(userID, novelID uuid.UUID) (*model.ReadingHistory, error) {
@@ -234,7 +289,92 @@ func (r *ReadingHistoryRepository) FindByUser(userID uuid.UUID, offset, limit in
 	return rhs, total, err
 }
 
+// FindByUserID gets all reading history for a user with pagination using sortBy and sortDir
+func (r *ReadingHistoryRepository) FindByUserID(userID uuid.UUID, offset, limit int, sortBy, sortDir string) ([]model.ReadingHistory, int64, error) {
+	var histories []model.ReadingHistory
+	var total int64
+
+	query := r.db.Where("user_id = ?", userID)
+	err := query.Model(&model.ReadingHistory{}).Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	orderClause := sortBy + " " + sortDir
+	err = query.Preload("Novel").Preload("Chapter").
+		Order(orderClause).
+		Offset(offset).
+		Limit(limit).
+		Find(&histories).Error
+
+	return histories, total, err
+}
+
+// FindByNovelID gets reading history for a novel with pagination
+func (r *ReadingHistoryRepository) FindByNovelID(novelID uuid.UUID, offset, limit int, sortBy, sortDir string) ([]model.ReadingHistory, int64, error) {
+	var histories []model.ReadingHistory
+	var total int64
+
+	query := r.db.Where("novel_id = ?", novelID)
+	err := query.Model(&model.ReadingHistory{}).Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	orderClause := sortBy + " " + sortDir
+	err = query.Preload("Novel").Preload("Chapter").
+		Order(orderClause).
+		Offset(offset).
+		Limit(limit).
+		Find(&histories).Error
+
+	return histories, total, err
+}
+
+// FindLatestByUserAndNovel gets the latest reading history entry for a user's novel
+func (r *ReadingHistoryRepository) FindLatestByUserAndNovel(userID, novelID uuid.UUID) (*model.ReadingHistory, error) {
+	var rh model.ReadingHistory
+	err := r.db.Preload("Novel").Preload("Chapter").
+		Where("user_id = ? AND novel_id = ?", userID, novelID).
+		Order("updated_at DESC").
+		First(&rh).Error
+	return &rh, err
+}
+
 func (r *ReadingHistoryRepository) Save(rh *model.ReadingHistory) error { return r.db.Save(rh).Error }
+
+// Delete deletes a reading history entry
+func (r *ReadingHistoryRepository) Delete(id uuid.UUID) error {
+	return r.db.Delete(&model.ReadingHistory{}, "id = ?", id).Error
+}
+
+// DeleteByUserID deletes all reading history for a user
+func (r *ReadingHistoryRepository) DeleteByUserID(userID uuid.UUID) error {
+	return r.db.Where("user_id = ?", userID).Delete(&model.ReadingHistory{}).Error
+}
+
+// CountUserReadingHistory counts total novels read by a user
+func (r *ReadingHistoryRepository) CountUserReadingHistory(userID uuid.UUID) int64 {
+	var count int64
+	r.db.Model(&model.ReadingHistory{}).Where("user_id = ?", userID).Distinct("novel_id").Count(&count)
+	return count
+}
+
+// CountChaptersReadByUser counts chapters read by a user
+func (r *ReadingHistoryRepository) CountChaptersReadByUser(userID uuid.UUID) int64 {
+	var count int64
+	r.db.Model(&model.ReadingHistory{}).Where("user_id = ? AND chapter_id IS NOT NULL", userID).Distinct("chapter_id").Count(&count)
+	return count
+}
+
+// GetReadingStats gets various statistics for a user
+func (r *ReadingHistoryRepository) GetReadingStats(userID uuid.UUID) (*model.ReadingHistory, error) {
+	var rh model.ReadingHistory
+	err := r.db.Where("user_id = ?", userID).
+		Order("updated_at DESC").
+		First(&rh).Error
+	return &rh, err
+}
 
 // ─── SystemJob ────────────────────────────────────────────────────────────────
 
@@ -262,5 +402,5 @@ func (r *FileMetadataRepository) FindByID(id uuid.UUID) (*model.FileMetadata, er
 	return &f, r.db.First(&f, "id = ?", id).Error
 }
 
-func (r *FileMetadataRepository) Save(f *model.FileMetadata) error { return r.db.Save(f).Error }
+func (r *FileMetadataRepository) Save(f *model.FileMetadata) error   { return r.db.Save(f).Error }
 func (r *FileMetadataRepository) Delete(f *model.FileMetadata) error { return r.db.Delete(f).Error }

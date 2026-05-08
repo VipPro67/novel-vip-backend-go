@@ -45,8 +45,7 @@ func (r *ChapterRepository) FindByNovel(novelID uuid.UUID, offset, limit int, or
 	safeOrder := sanitizeOrder(orderBy, dir)
 	base := r.db.Model(&model.Chapter{}).Where("novel_id = ? AND is_deleted = false", novelID)
 	base.Count(&total)
-	err := r.db.Preload("JsonFile").Preload("AudioFile").
-		Where("novel_id = ? AND is_deleted = false", novelID).
+	err := r.db.Where("novel_id = ? AND is_deleted = false", novelID).
 		Order(safeOrder).Offset(offset).Limit(limit).Find(&chapters).Error
 	return chapters, total, err
 }

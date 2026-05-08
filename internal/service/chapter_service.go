@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,20 +50,44 @@ func (s *ChapterService) GetByID(id uuid.UUID) (*dto.ChapterDTO, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := mapChapter(c)
+	d := s.mapChapter(c)
 	return &d, nil
 }
 
-func (s *ChapterService) GetByNovelID(novelID uuid.UUID) ([]dto.ChapterDTO, error) {
-	chapters, err := s.chapterRepo.FindAllByNovelID(novelID)
+func (s *ChapterService) GetByNovelID(novelID uuid.UUID, page, size int, sortBy, sortDir string) (*dto.ChapterPageResult, error) {
+	if size <= 0 {
+		size = 50
+	}
+	offset := page * size
+
+	chapters, total, err := s.chapterRepo.FindByNovel(novelID, offset, size, sortBy, sortDir)
 	if err != nil {
 		return nil, err
 	}
+
 	dtos := make([]dto.ChapterDTO, 0, len(chapters))
 	for _, c := range chapters {
-		dtos = append(dtos, mapChapter(&c))
+		dtos = append(dtos, s.mapChapter(&c))
 	}
-	return dtos, nil
+
+	totalPages := int(math.Ceil(float64(total) / float64(size)))
+	return &dto.ChapterPageResult{
+		Content:       dtos,
+		TotalElements: total,
+		TotalPages:    totalPages,
+		CurrentPage:   page,
+		PageSize:      size,
+		HasNext:       page < totalPages-1,
+		HasPrevious:   page > 0,
+	}, nil
+}
+
+func (s *ChapterService) GetByNovelSlugAndNumber(slug string, num int) (*dto.ChapterDetailDTO, error) {
+	novel, err := s.novelRepo.FindBySlug(slug)
+	if err != nil {
+		return nil, fmt.Errorf("novel not found: %w", err)
+	}
+	return s.GetByNovelAndNumber(novel.ID, num)
 }
 
 func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.ChapterDetailDTO, error) {
@@ -71,7 +96,7 @@ func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.C
 		return nil, err
 	}
 
-	d := dto.ChapterDetailDTO{ChapterDTO: mapChapter(c)}
+	d := dto.ChapterDetailDTO{ChapterDTO: s.mapChapter(c)}
 
 	// Load JSON content if available
 	if c.JsonFile != nil {
@@ -90,7 +115,7 @@ func (s *ChapterService) GetByNovel(novelID uuid.UUID, page, size int, orderBy, 
 	}
 	dtos := make([]dto.ChapterDTO, 0, len(chapters))
 	for _, c := range chapters {
-		dtos = append(dtos, mapChapter(&c))
+		dtos = append(dtos, s.mapChapter(&c))
 	}
 	totalPages := int(total) / size
 	if int(total)%size != 0 {
@@ -134,7 +159,7 @@ func (s *ChapterService) Create(req dto.CreateChapterRequest, createdBy uuid.UUI
 	count := s.chapterRepo.Count(req.NovelID)
 	s.novelRepo.UpdateChapterCount(req.NovelID, count)
 
-	d := mapChapter(chapter)
+	d := s.mapChapter(chapter)
 	return &d, nil
 }
 
@@ -160,7 +185,7 @@ func (s *ChapterService) UpdateContent(id uuid.UUID, req dto.UpdateChapterConten
 	if err := s.chapterRepo.Save(chapter); err != nil {
 		return nil, err
 	}
-	d := mapChapter(chapter)
+	d := s.mapChapter(chapter)
 	return &d, nil
 }
 
@@ -180,7 +205,7 @@ func (s *ChapterService) UpdateInfo(id uuid.UUID, req dto.UpdateChapterInfoReque
 	if err := s.chapterRepo.Save(chapter); err != nil {
 		return nil, err
 	}
-	d := mapChapter(chapter)
+	d := s.mapChapter(chapter)
 	return &d, nil
 }
 
@@ -218,7 +243,7 @@ func (s *ChapterService) UnlockChapter(novelID uuid.UUID, chapterNumber int, use
 		return nil, fmt.Errorf("chapter is free")
 	}
 	if s.chapterUnlockRepo.ExistsByUserIDAndChapterID(userID, c.ID) {
-		d := mapChapterDetail(c, true)
+		d := s.mapChapterDetail(c, true)
 		if c.JsonFile != nil {
 			content, _ := s.loadChapterContent(c.JsonFile)
 			d.Content = content
@@ -248,7 +273,7 @@ func (s *ChapterService) UnlockChapter(novelID uuid.UUID, chapterNumber int, use
 		return nil, err
 	}
 
-	d := mapChapterDetail(c, true)
+	d := s.mapChapterDetail(c, true)
 	if c.JsonFile != nil {
 		content, _ := s.loadChapterContent(c.JsonFile)
 		d.Content = content
@@ -420,37 +445,41 @@ func (s *ChapterService) loadChapterContent(fm *model.FileMetadata) (string, err
 	return content.HTML, nil
 }
 
-func mapChapter(c *model.Chapter) dto.ChapterDTO {
+func (s *ChapterService) mapChapter(c *model.Chapter) dto.ChapterDTO {
 	d := dto.ChapterDTO{
 		ID:            c.ID,
 		ChapterNumber: c.ChapterNumber,
 		Title:         c.Title,
-		Views:         c.Views,
 		Price:         c.Price,
 		NovelID:       c.NovelID,
 		CreatedAt:     c.CreatedAt,
 		UpdatedAt:     c.UpdatedAt,
 	}
+	
+	if c.Novel != nil {
+		d.NovelTitle = c.Novel.Title
+	}
+
 	if c.JsonFile != nil {
-		d.JsonFile = &dto.FileMetadataDTO{
-			ID: c.JsonFile.ID, FileName: c.JsonFile.FileName,
-			FileURL: c.JsonFile.FileURL, ContentType: c.JsonFile.ContentType,
-			Size: c.JsonFile.Size,
+		url, err := s.store.GetSignedURL(c.JsonFile.FileURL, 21600) // 6 hours
+		if err != nil {
+			url = c.JsonFile.FileURL // fallback
 		}
+		d.JsonUrl = &url
 	}
 	if c.AudioFile != nil {
-		d.AudioFile = &dto.FileMetadataDTO{
-			ID: c.AudioFile.ID, FileName: c.AudioFile.FileName,
-			FileURL: c.AudioFile.FileURL, ContentType: c.AudioFile.ContentType,
-			Size: c.AudioFile.Size,
+		url, err := s.store.GetSignedURL(c.AudioFile.FileURL, 21600)
+		if err != nil {
+			url = c.AudioFile.FileURL // fallback
 		}
+		d.AudioUrl = &url
 	}
 	return d
 }
 
-func mapChapterDetail(c *model.Chapter, isUnlocked bool) dto.ChapterDetailDTO {
+func (s *ChapterService) mapChapterDetail(c *model.Chapter, isUnlocked bool) dto.ChapterDetailDTO {
 	d := dto.ChapterDetailDTO{
-		ChapterDTO: mapChapter(c),
+		ChapterDTO: s.mapChapter(c),
 		IsLocked:   c.Price > 0 && !isUnlocked,
 		IsUnlocked: isUnlocked,
 	}

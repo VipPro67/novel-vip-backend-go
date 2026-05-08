@@ -21,6 +21,9 @@ func Setup(
 	favoriteH *handler.FavoriteHandler,
 	ratingH *handler.RatingHandler,
 	userH *handler.UserHandler,
+	notificationH *handler.NotificationHandler,
+	readerSettingsH *handler.ReaderSettingsHandler,
+	readingHistoryH *handler.ReadingHistoryHandler,
 ) {
 	origins := strings.Split(allowedOrigins, ",")
 
@@ -155,5 +158,49 @@ func Setup(
 			adminUsers.PUT("/:id/roles", userH.UpdateUserRoles)
 			adminUsers.DELETE("/:id", userH.DeleteUser)
 		}
+	}
+
+	// ── Notifications ───────────────────────────────────────────────────────────
+	notifications := api.Group("/notifications", middleware.RequireAuth())
+	{
+		notifications.POST("", middleware.RequireRole("ADMIN"), notificationH.Create)
+		notifications.GET("/user/:userId", notificationH.GetUserNotificationsByPath)
+		notifications.PUT("/:notificationId/read", notificationH.MarkAsRead)
+		notifications.PUT("/user/:userId/read-all", notificationH.MarkAllAsReadByPath)
+		notifications.GET("/user/:userId/unread-count", notificationH.GetUnreadCountByPath)
+		notifications.DELETE("/:notificationId", notificationH.DeleteNotification)
+		notifications.DELETE("/user/:userId", notificationH.DeleteAllUserNotificationsByPath)
+
+		// Self routes
+		notifications.GET("", notificationH.GetUserNotifications)
+		notifications.GET("/unread-count", notificationH.GetUnreadCount)
+		notifications.PUT("/read-all", notificationH.MarkAllAsRead)
+		notifications.DELETE("/all", notificationH.DeleteAllNotifications)
+	}
+
+	// ── Reader Settings ──────────────────────────────────────────────────────────
+	readerSettings := api.Group("/reader-settings", middleware.RequireAuth())
+	{
+		readerSettings.GET("", readerSettingsH.GetUserSettings)
+		readerSettings.PUT("", readerSettingsH.UpdateSettings)
+		readerSettings.POST("/reset", readerSettingsH.ResetSettings)
+
+		// Unauthenticated or authenticated routes
+		readerSettings.GET("/fonts", readerSettingsH.GetFontOptions)
+		readerSettings.GET("/themes", readerSettingsH.GetThemeOptions)
+
+		readerSettings.PUT("/theme/:themeId", readerSettingsH.ApplyTheme)
+	}
+
+	// ── Reading History ──────────────────────────────────────────────────────────
+	readingHistory := api.Group("/reading-history", middleware.RequireAuth())
+	{
+		readingHistory.GET("", readingHistoryH.GetReadingHistory)
+		readingHistory.GET("/novel/:novelId", readingHistoryH.GetNovelReadingHistory)
+		readingHistory.POST("/novel/:novelId", readingHistoryH.UpdateReadingProgress)
+		readingHistory.GET("/novel/:novelId/last-read", readingHistoryH.GetLastReadChapter)
+		readingHistory.DELETE("/:id", readingHistoryH.DeleteReadingHistory)
+		readingHistory.DELETE("/clear", readingHistoryH.ClearReadingHistory)
+		readingHistory.GET("/stats", readingHistoryH.GetReadingStats)
 	}
 }

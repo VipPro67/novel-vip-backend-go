@@ -12,4 +12,6 @@ type Provider interface {
 	Delete(key string) error
 	// Download retrieves a file by its storage key.
 	Download(key string) (io.ReadCloser, error)
+	// GetSignedURL generates a short-lived URL for secure access.
+	GetSignedURL(key string, expireSeconds int) (string, error)
 }

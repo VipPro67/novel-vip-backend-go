@@ -56,3 +56,13 @@ func (c *CloudinaryProvider) Delete(key string) error {
 func (c *CloudinaryProvider) Download(key string) (io.ReadCloser, error) {
 	return nil, fmt.Errorf("cloudinary: direct download not supported, use URL")
 }
+
+func (c *CloudinaryProvider) GetSignedURL(key string, expireSeconds int) (string, error) {
+	// Cloudinary URLs are generally public, returning a constructed URL.
+	// We'll use the raw URL approach, or just return the key if it's already a full URL.
+	url, err := c.cld.Image(key)
+	if err != nil {
+		return "", err
+	}
+	return url.String()
+}

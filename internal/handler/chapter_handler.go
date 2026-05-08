@@ -41,12 +41,18 @@ func (h *ChapterHandler) GetByNovelID(c *gin.Context) {
 		resp.Fail(c, http.StatusBadRequest, "Invalid novel ID")
 		return
 	}
-	chapters, err := h.svc.GetByNovelID(novelID)
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "50"))
+	sortBy := c.DefaultQuery("sortBy", "chapterNumber")
+	sortDir := c.DefaultQuery("sortDir", "asc")
+
+	result, err := h.svc.GetByNovelID(novelID, page, size, sortBy, sortDir)
 	if err != nil {
 		resp.Fail(c, http.StatusNotFound, "Chapters not found")
 		return
 	}
-	resp.OK(c, "Chapters retrieved successfully", chapters)
+	resp.OK(c, "Chapters retrieved successfully", result)
 }
 
 // GET /api/chapters/novel/:novelId/number/:number
@@ -145,18 +151,18 @@ func (h *ChapterHandler) Delete(c *gin.Context) {
 
 // GET /api/chapters/novel/slug/:slug/chapter/:chapterNumber
 func (h *ChapterHandler) GetByNumberSlug(c *gin.Context) {
-	// In Java it gets chapter by slug and number. For simplicity, we just need to get the Novel by slug first
 	slug := c.Param("slug")
 	num, err := strconv.Atoi(c.Param("chapterNumber"))
 	if err != nil {
 		resp.Fail(c, http.StatusBadRequest, "Invalid chapter number")
 		return
 	}
-	_ = slug
-	_ = num
-	// Note: We need novelRepo to find novel by slug, or we can just add a method to ChapterService
-	// Wait, we can add GetByNovelSlugAndNumber to ChapterService
-	resp.Fail(c, http.StatusNotImplemented, "Not implemented yet")
+	chapter, err := h.svc.GetByNovelSlugAndNumber(slug, num)
+	if err != nil {
+		resp.Fail(c, http.StatusNotFound, "Chapter not found")
+		return
+	}
+	resp.OK(c, "Chapter retrieved successfully", chapter)
 }
 
 // GET /api/chapters/:id/audio

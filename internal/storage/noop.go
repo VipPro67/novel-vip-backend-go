@@ -25,3 +25,7 @@ func (n *NoopProvider) Delete(key string) error {
 func (n *NoopProvider) Download(key string) (io.ReadCloser, error) {
 	return nil, fmt.Errorf("no storage provider configured")
 }
+
+func (n *NoopProvider) GetSignedURL(key string, expireSeconds int) (string, error) {
+	return "", fmt.Errorf("no storage provider configured")
+}

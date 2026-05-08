@@ -39,6 +39,20 @@ func main() {
 		} else {
 			store = p
 		}
+	case "s3":
+		p, err := storage.NewS3Provider(
+			cfg.Storage.AWSS3Region,
+			cfg.Storage.AWSS3AccessKey,
+			cfg.Storage.AWSS3SecretKey,
+			cfg.Storage.AWSS3Endpoint,
+			cfg.Storage.AWSS3Bucket,
+		)
+		if err != nil {
+			log.Printf("[storage] S3 init failed: %v — using noop storage", err)
+			store = storage.NewNoopProvider()
+		} else {
+			store = p
+		}
 	default:
 		log.Printf("[storage] Unknown media provider '%s' — using noop storage", cfg.Storage.MediaProvider)
 		store = storage.NewNoopProvider()
@@ -58,6 +72,9 @@ func main() {
 	chapterUnlockRepo := repository.NewChapterUnlockRepository(db)
 	favRepo := repository.NewFavoriteRepository(db)
 	ratingRepo := repository.NewRatingRepository(db)
+	notificationRepo := repository.NewNotificationRepository(db)
+	readerSettingsRepo := repository.NewReaderSettingsRepository(db)
+	readingHistoryRepo := repository.NewReadingHistoryRepository(db)
 	// ── JWT utility ───────────────────────────────────────────────────────────────
 	jwtUtil := util.NewJWTUtil(cfg.JWT.Secret, cfg.JWT.ExpirationMs)
 
@@ -65,17 +82,23 @@ func main() {
 	authSvc := service.NewAuthService(userRepo, roleRepo, refreshTokenRepo, systemJobRepo, jwtUtil, cfg)
 	chapterSvc := service.NewChapterService(chapterRepo, novelRepo, fileRepo, chapterUnlockRepo, userRepo, systemJobRepo, store)
 	novelSvc := service.NewNovelService(novelRepo, categoryRepo, genreRepo, tagRepo, chapterRepo, fileRepo, store)
+	notificationSvc := service.NewNotificationService(notificationRepo)
+	readerSettingsSvc := service.NewReaderSettingsService(readerSettingsRepo)
 	favSvc := service.NewFavoriteService(favRepo, novelRepo)
 	ratingSvc := service.NewRatingService(ratingRepo, novelRepo, userRepo)
 	userSvc := service.NewUserService(userRepo, roleRepo)
+	readingHistorySvc := service.NewReadingHistoryService(readingHistoryRepo, novelRepo, chapterRepo, userRepo)
 
 	// ── Handlers ──────────────────────────────────────────────────────────────────
 	authH := handler.NewAuthHandler(authSvc)
 	novelH := handler.NewNovelHandler(novelSvc, chapterSvc)
 	chapterH := handler.NewChapterHandler(chapterSvc)
+	notificationH := handler.NewNotificationHandler(notificationSvc)
+	readerSettingsH := handler.NewReaderSettingsHandler(readerSettingsSvc)
 	favH := handler.NewFavoriteHandler(favSvc)
 	ratingH := handler.NewRatingHandler(ratingSvc)
 	userH := handler.NewUserHandler(userSvc, authSvc)
+	readingHistoryH := handler.NewReadingHistoryHandler(readingHistorySvc)
 
 	// ── Gin engine ────────────────────────────────────────────────────────────────
 	if cfg.Server.Environment == "production" {
@@ -85,7 +108,7 @@ func main() {
 
 	router.Setup(engine, rdb,
 		cfg.Server.AllowedOrigins,
-		authH, novelH, chapterH, favH, ratingH, userH,
+		authH, novelH, chapterH, favH, ratingH, userH, notificationH, readerSettingsH, readingHistoryH,
 	)
 
 	addr := ":" + cfg.Server.Port
