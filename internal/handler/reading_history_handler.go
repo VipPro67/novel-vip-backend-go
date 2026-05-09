@@ -29,8 +29,8 @@ func (h *ReadingHistoryHandler) GetReadingHistory(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
@@ -55,8 +55,8 @@ func (h *ReadingHistoryHandler) GetNovelReadingHistory(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
@@ -87,8 +87,8 @@ func (h *ReadingHistoryHandler) UpdateReadingProgress(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
@@ -129,8 +129,8 @@ func (h *ReadingHistoryHandler) GetLastReadChapter(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
@@ -159,8 +159,8 @@ func (h *ReadingHistoryHandler) DeleteReadingHistory(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
@@ -193,13 +193,13 @@ func (h *ReadingHistoryHandler) ClearReadingHistory(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}
 
-	err = h.svc.ClearReadingHistory(uid)
+	err := h.svc.ClearReadingHistory(uid)
 	if err != nil {
 		resp.Fail(c, http.StatusInternalServerError, err.Error())
 		return
@@ -217,8 +217,8 @@ func (h *ReadingHistoryHandler) GetReadingStats(c *gin.Context) {
 		return
 	}
 
-	uid, err := uuid.Parse(userID.(string))
-	if err != nil {
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
 		resp.Fail(c, http.StatusBadRequest, "Invalid user ID")
 		return
 	}

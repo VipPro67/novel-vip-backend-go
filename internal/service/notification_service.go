@@ -32,14 +32,28 @@ func mapNotification(n *model.Notification) dto.NotificationDTO {
 	if n == nil {
 		return dto.NotificationDTO{}
 	}
+	createdBy := uuid.Nil
+	if n.CreatedBy != nil {
+		createdBy = *n.CreatedBy
+	}
+	updatedBy := uuid.Nil
+	if n.UpdatedBy != nil {
+		updatedBy = *n.UpdatedBy
+	}
 	return dto.NotificationDTO{
 		ID:        n.ID,
-		Title:     n.Title,
-		Content:   n.Content,
-		Type:      string(n.Type),
-		IsRead:    n.IsRead,
-		Link:      n.Link,
+		IsActive:  &n.IsActive,
+		IsDeleted: &n.IsDeleted,
+		CreatedBy: createdBy,
+		UpdatedBy: updatedBy,
 		CreatedAt: n.CreatedAt,
+		UpdatedAt: n.UpdatedAt,
+		UserID:    n.UserID,
+		Title:     n.Title,
+		Message:   n.Content,
+		Read:      n.IsRead,
+		Type:      string(n.Type),
+		Reference: n.Link,
 	}
 }
 
@@ -47,9 +61,9 @@ func (s *notificationService) CreateNotification(req dto.CreateNotificationDTO) 
 	n := &model.Notification{
 		UserID:  req.UserID,
 		Title:   req.Title,
-		Content: req.Content,
+		Content: req.Message,
 		Type:    model.NotificationType(req.Type),
-		Link:    req.Link,
+		Link:    req.Reference,
 		IsRead:  false,
 	}
 	if n.Type == "" {

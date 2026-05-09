@@ -176,6 +176,10 @@ func Setup(
 		notifications.GET("/unread-count", notificationH.GetUnreadCount)
 		notifications.PUT("/read-all", notificationH.MarkAllAsRead)
 		notifications.DELETE("/all", notificationH.DeleteAllNotifications)
+
+		// SSE stream
+		notifications.GET("/stream", notificationH.StreamNotifications)
+		notifications.GET("/connections/stats", notificationH.GetConnectionStats)
 	}
 
 	// ── Reader Settings ──────────────────────────────────────────────────────────

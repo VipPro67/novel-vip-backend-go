@@ -232,9 +232,22 @@ func (r *NovelRepository) FindByOwner(ownerID uuid.UUID, offset, limit int) ([]m
 var allowedOrderFields = map[string]bool{
 	"updated_at": true, "created_at": true, "rating": true,
 	"total_views": true, "monthly_views": true, "title": true,
+	"chapter_number": true,
+}
+
+var orderFieldMap = map[string]string{
+	"chapterNumber": "chapter_number",
+	"createdAt":     "created_at",
+	"updatedAt":     "updated_at",
+	"totalViews":    "total_views",
+	"monthlyViews":  "monthly_views",
 }
 
 func sanitizeOrder(field, dir string) string {
+	if mapped, ok := orderFieldMap[field]; ok {
+		field = mapped
+	}
+
 	if !allowedOrderFields[field] {
 		field = "updated_at"
 	}

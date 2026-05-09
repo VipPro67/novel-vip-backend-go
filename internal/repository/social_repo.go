@@ -300,9 +300,9 @@ func (r *ReadingHistoryRepository) FindByUserID(userID uuid.UUID, offset, limit 
 		return nil, 0, err
 	}
 
-	orderClause := sortBy + " " + sortDir
+	//orderClause := sortBy + " " + sortDir
 	err = query.Preload("Novel").Preload("Chapter").
-		Order(orderClause).
+		//Order(orderClause).
 		Offset(offset).
 		Limit(limit).
 		Find(&histories).Error

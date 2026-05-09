@@ -119,9 +119,8 @@ func (s *ReadingHistoryService) GetLastReadChapter(userID, novelID uuid.UUID) (*
 
 // UpdateReadingProgress updates the reading progress for a novel
 func (s *ReadingHistoryService) UpdateReadingProgress(userID, novelID uuid.UUID, lastReadChapterIndex int) (*dto.ReadingHistoryDTO, error) {
-	// Verify novel and chapter exist
-	novel, err := s.novelRepo.FindByID(novelID)
-	if err != nil {
+	// Verify novel exists
+	if _, err := s.novelRepo.FindByID(novelID); err != nil {
 		return nil, errors.New("novel not found")
 	}
 
@@ -141,17 +140,8 @@ func (s *ReadingHistoryService) UpdateReadingProgress(userID, novelID uuid.UUID,
 		}
 	}
 
-	// Update progress based on chapter index and total chapters
-	if novel.TotalChapters > 0 {
-		progress := (float64(lastReadChapterIndex) / float64(novel.TotalChapters)) * 100
-		if progress > 100 {
-			progress = 100
-		}
-		rh.Progress = progress
-	}
-
-	rh.LastPage = lastReadChapterIndex
-	rh.UpdatedAt = time.Now()
+	rh.LastReadChapterIndex = lastReadChapterIndex
+	rh.LastReadAt = time.Now()
 
 	if err := s.readingHistoryRepo.Save(rh); err != nil {
 		return nil, err
@@ -213,19 +203,19 @@ func (s *ReadingHistoryService) GetReadingStats(userID uuid.UUID) (*dto.ReadingS
 
 func (s *ReadingHistoryService) modelToDTO(rh *model.ReadingHistory) dto.ReadingHistoryDTO {
 	result := dto.ReadingHistoryDTO{
-		ID:        rh.ID,
-		Progress:  rh.Progress,
-		LastPage:  rh.LastPage,
-		UserID:    rh.UserID,
-		NovelID:   rh.NovelID,
-		ChapterID: rh.ChapterID,
-		CreatedAt: rh.CreatedAt,
-		UpdatedAt: rh.UpdatedAt,
+		ID:                   rh.ID,
+		IsActive:             &rh.IsActive,
+		IsDeleted:            &rh.IsDeleted,
+		CreatedBy:            rh.CreatedBy,
+		UpdatedBy:            rh.UpdatedBy,
+		CreatedAt:            rh.CreatedAt,
+		UpdatedAt:            rh.UpdatedAt,
+		UserID:               rh.UserID,
+		LastReadChapterIndex: rh.LastReadChapterIndex,
+		LastReadAt:           rh.LastReadAt,
 	}
 
-	// Include related novel and chapter if available
 	if rh.Novel != nil {
-		// Convert model.Novel to dto.NovelDTO (basic fields)
 		result.Novel = &dto.NovelDTO{
 			ID:            rh.Novel.ID,
 			Title:         rh.Novel.Title,
@@ -237,19 +227,6 @@ func (s *ReadingHistoryService) modelToDTO(rh *model.ReadingHistory) dto.Reading
 			TotalChapters: rh.Novel.TotalChapters,
 			CreatedAt:     rh.Novel.CreatedAt,
 			UpdatedAt:     rh.Novel.UpdatedAt,
-		}
-	}
-
-	if rh.Chapter != nil {
-		// Convert model.Chapter to dto.ChapterDTO (basic fields)
-		result.Chapter = &dto.ChapterDTO{
-			ID:            rh.Chapter.ID,
-			ChapterNumber: rh.Chapter.ChapterNumber,
-			Title:         rh.Chapter.Title,
-			NovelID:       rh.Chapter.NovelID,
-			Price:         rh.Chapter.Price,
-			CreatedAt:     rh.Chapter.CreatedAt,
-			UpdatedAt:     rh.Chapter.UpdatedAt,
 		}
 	}
 

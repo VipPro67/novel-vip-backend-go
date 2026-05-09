@@ -156,20 +156,26 @@ type BookmarkDTO struct {
 
 type NotificationDTO struct {
 	ID        uuid.UUID `json:"id"`
-	Title     string    `json:"title"`
-	Content   string    `json:"content"`
-	Type      string    `json:"type"`
-	IsRead    bool      `json:"isRead"`
-	Link      string    `json:"link"`
+	IsActive  *bool     `json:"isActive"`
+	IsDeleted *bool     `json:"isDeleted"`
+	CreatedBy uuid.UUID `json:"createdBy"`
+	UpdatedBy uuid.UUID `json:"updatedBy"`
 	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	UserID    uuid.UUID `json:"userId"`
+	Title     string    `json:"title"`
+	Message   string    `json:"message"`
+	Read      bool      `json:"read"`
+	Type      string    `json:"type"`
+	Reference string    `json:"reference"`
 }
 
 type CreateNotificationDTO struct {
-	UserID  uuid.UUID `json:"userId" binding:"required"`
-	Title   string    `json:"title" binding:"required"`
-	Content string    `json:"content"`
-	Type    string    `json:"type"`
-	Link    string    `json:"link"`
+	UserID    uuid.UUID `json:"userId" binding:"required"`
+	Title     string    `json:"title" binding:"required"`
+	Message   string    `json:"message"`
+	Type      string    `json:"type"`
+	Reference string    `json:"reference"`
 }
 
 type NotificationPageResult struct {
@@ -193,13 +199,25 @@ type SystemJobDTO struct {
 }
 
 type ReaderSettingsUpdateDTO struct {
-	FontSize         *int     `json:"fontSize"`
-	FontFamily       *string  `json:"fontFamily"`
-	Theme            *string  `json:"theme"`
-	LineHeight       *float64 `json:"lineHeight"`
-	TextAlign        *string  `json:"textAlign"`
-	PageWidth        *int     `json:"pageWidth"`
-	ShowChapterTitle *bool    `json:"showChapterTitle"`
+	FontSize             *int     `json:"fontSize,omitempty"`
+	FontFamily           *string  `json:"fontFamily,omitempty"`
+	LineHeight           *float64 `json:"lineHeight,omitempty"`
+	Theme                *string  `json:"theme,omitempty"`
+	MarginSize           *int     `json:"marginSize,omitempty"`
+	ParagraphSpacing     *int     `json:"paragraphSpacing,omitempty"`
+	AutoScroll           *bool    `json:"autoScroll,omitempty"`
+	AutoScrollSpeed      *int     `json:"autoScrollSpeed,omitempty"`
+	KeepScreenOn         *bool    `json:"keepScreenOn,omitempty"`
+	ShowProgress         *bool    `json:"showProgress,omitempty"`
+	ShowChapterTitle     *bool    `json:"showChapterTitle,omitempty"`
+	ShowTime             *bool    `json:"showTime,omitempty"`
+	ShowBattery          *bool    `json:"showBattery,omitempty"`
+	TextColor            *string  `json:"textColor,omitempty"`
+	BackgroundColor      *string  `json:"backgroundColor,omitempty"`
+	AudioEnabled         *bool    `json:"audioEnabled,omitempty"`
+	AudioAutoNextChapter *bool    `json:"audioAutoNextChapter,omitempty"`
+	AudioSpeed           *float64 `json:"audioSpeed,omitempty"`
+	CorrectionEnabled    *bool    `json:"correctionEnabled,omitempty"`
 }
 
 // ─── Admin Dashboard ──────────────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -11,12 +13,21 @@ import (
 	resp "github.com/vippro67/novel-vip-backend-go/pkg/response"
 )
 
+type SSEConnection struct {
+	writer  gin.ResponseWriter
+	flusher http.Flusher
+}
+
 type NotificationHandler struct {
-	svc service.NotificationService
+	svc         service.NotificationService
+	connections map[uuid.UUID]map[string]*SSEConnection
 }
 
 func NewNotificationHandler(svc service.NotificationService) *NotificationHandler {
-	return &NotificationHandler{svc}
+	return &NotificationHandler{
+		svc:         svc,
+		connections: make(map[uuid.UUID]map[string]*SSEConnection),
+	}
 }
 
 // POST /api/notifications
@@ -31,6 +42,8 @@ func (h *NotificationHandler) Create(c *gin.Context) {
 		resp.Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// Send to SSE connections
+	h.sendNotificationToUser(notif.UserID, notif)
 	resp.OK(c, "Notification created successfully", notif)
 }
 
@@ -174,4 +187,78 @@ func (h *NotificationHandler) DeleteAllNotifications(c *gin.Context) {
 		return
 	}
 	resp.OK[any](c, "All notifications deleted", nil)
+}
+
+// GET /api/notifications/stream
+func (h *NotificationHandler) StreamNotifications(c *gin.Context) {
+	userIDRaw, _ := c.Get("userID")
+	userID, _ := userIDRaw.(uuid.UUID)
+	deviceID := c.DefaultQuery("deviceId", "default")
+
+	// Set headers for SSE
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Connection", "keep-alive")
+	c.Header("Access-Control-Allow-Origin", "*")
+	c.Header("Access-Control-Allow-Headers", "Cache-Control")
+
+	w := c.Writer
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		resp.Fail(c, http.StatusInternalServerError, "Streaming unsupported")
+		return
+	}
+
+	// Register connection
+	h.registerSSE(userID, deviceID, w, flusher)
+
+	// Send initial event
+	fmt.Fprintf(w, "event: connected\ndata: Connection established\n\n")
+	flusher.Flush()
+
+	// Keep connection open until client disconnects
+	<-c.Request.Context().Done()
+
+	// Cleanup
+	h.unregisterSSE(userID, deviceID)
+}
+
+func (h *NotificationHandler) registerSSE(userID uuid.UUID, deviceID string, w gin.ResponseWriter, flusher http.Flusher) {
+	if h.connections[userID] == nil {
+		h.connections[userID] = make(map[string]*SSEConnection)
+	}
+	h.connections[userID][deviceID] = &SSEConnection{writer: w, flusher: flusher}
+}
+
+func (h *NotificationHandler) unregisterSSE(userID uuid.UUID, deviceID string) {
+	if devices, ok := h.connections[userID]; ok {
+		delete(devices, deviceID)
+		if len(devices) == 0 {
+			delete(h.connections, userID)
+		}
+	}
+}
+
+func (h *NotificationHandler) sendNotificationToUser(userID uuid.UUID, notification interface{}) {
+	if devices, ok := h.connections[userID]; ok {
+		data, _ := json.Marshal(notification)
+		for _, conn := range devices {
+			fmt.Fprintf(conn.writer, "event: notification\ndata: %s\n\n", data)
+			conn.flusher.Flush()
+		}
+	}
+}
+
+// GET /api/notifications/connections/stats
+func (h *NotificationHandler) GetConnectionStats(c *gin.Context) {
+	totalConnections := 0
+	uniqueUsers := len(h.connections)
+	for _, devices := range h.connections {
+		totalConnections += len(devices)
+	}
+	stats := map[string]interface{}{
+		"totalConnections": totalConnections,
+		"uniqueUsers":      uniqueUsers,
+	}
+	resp.OK(c, "Connection stats retrieved", stats)
 }
