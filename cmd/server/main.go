@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/gin-gonic/gin"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/config"
 	"github.com/vippro67/novel-vip-backend-go/internal/handler"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -23,6 +24,7 @@ func main() {
 
 	// ── Redis ────────────────────────────────────────────────────────────────────
 	rdb := config.ConnectRedis(cfg)
+	redisCache := cache.NewRedisCache(rdb)
 
 	// ── Storage provider ─────────────────────────────────────────────────────────
 	var store storage.Provider
@@ -79,15 +81,15 @@ func main() {
 	jwtUtil := util.NewJWTUtil(cfg.JWT.Secret, cfg.JWT.ExpirationMs)
 
 	// ── Services ──────────────────────────────────────────────────────────────────
-	authSvc := service.NewAuthService(userRepo, roleRepo, refreshTokenRepo, systemJobRepo, jwtUtil, cfg)
-	chapterSvc := service.NewChapterService(chapterRepo, novelRepo, fileRepo, chapterUnlockRepo, userRepo, systemJobRepo, store)
-	novelSvc := service.NewNovelService(novelRepo, categoryRepo, genreRepo, tagRepo, chapterRepo, fileRepo, store)
-	notificationSvc := service.NewNotificationService(notificationRepo)
-	readerSettingsSvc := service.NewReaderSettingsService(readerSettingsRepo)
-	favSvc := service.NewFavoriteService(favRepo, novelRepo)
-	ratingSvc := service.NewRatingService(ratingRepo, novelRepo, userRepo)
-	userSvc := service.NewUserService(userRepo, roleRepo)
-	readingHistorySvc := service.NewReadingHistoryService(readingHistoryRepo, novelRepo, chapterRepo, userRepo)
+	authSvc := service.NewAuthService(userRepo, roleRepo, refreshTokenRepo, systemJobRepo, jwtUtil, cfg, redisCache)
+	chapterSvc := service.NewChapterService(chapterRepo, novelRepo, fileRepo, chapterUnlockRepo, userRepo, systemJobRepo, store, redisCache)
+	novelSvc := service.NewNovelService(novelRepo, categoryRepo, genreRepo, tagRepo, chapterRepo, fileRepo, store, redisCache)
+	notificationSvc := service.NewNotificationService(notificationRepo, redisCache)
+	readerSettingsSvc := service.NewReaderSettingsService(readerSettingsRepo, redisCache)
+	favSvc := service.NewFavoriteService(favRepo, novelRepo, redisCache)
+	ratingSvc := service.NewRatingService(ratingRepo, novelRepo, userRepo, redisCache)
+	userSvc := service.NewUserService(userRepo, roleRepo, redisCache)
+	readingHistorySvc := service.NewReadingHistoryService(readingHistoryRepo, novelRepo, chapterRepo, userRepo, redisCache)
 
 	// ── Handlers ──────────────────────────────────────────────────────────────────
 	authH := handler.NewAuthHandler(authSvc)

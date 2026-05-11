@@ -1,10 +1,14 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -21,11 +25,12 @@ type NotificationService interface {
 }
 
 type notificationService struct {
-	repo *repository.NotificationRepository
+	repo  *repository.NotificationRepository
+	cache cache.Cache
 }
 
-func NewNotificationService(repo *repository.NotificationRepository) NotificationService {
-	return &notificationService{repo}
+func NewNotificationService(repo *repository.NotificationRepository, cacheClient cache.Cache) NotificationService {
+	return &notificationService{repo: repo, cache: cacheClient}
 }
 
 func mapNotification(n *model.Notification) dto.NotificationDTO {
@@ -50,33 +55,44 @@ func mapNotification(n *model.Notification) dto.NotificationDTO {
 		UpdatedAt: n.UpdatedAt,
 		UserID:    n.UserID,
 		Title:     n.Title,
-		Message:   n.Content,
-		Read:      n.IsRead,
-		Type:      string(n.Type),
-		Reference: n.Link,
+		Message:   n.Message,
+		Read:      n.Read,
+		Type:      string(n.NotificationType),
+		Reference: n.Reference,
 	}
 }
 
 func (s *notificationService) CreateNotification(req dto.CreateNotificationDTO) (*dto.NotificationDTO, error) {
 	n := &model.Notification{
-		UserID:  req.UserID,
-		Title:   req.Title,
-		Content: req.Message,
-		Type:    model.NotificationType(req.Type),
-		Link:    req.Reference,
-		IsRead:  false,
+		UserID:           req.UserID,
+		Title:            req.Title,
+		Message:          req.Message,
+		NotificationType: model.NotificationType(req.Type),
+		Reference:        req.Reference,
+		Read:             false,
 	}
-	if n.Type == "" {
-		n.Type = model.NotificationTypeInfo
+	if n.NotificationType == "" {
+		n.NotificationType = model.NotificationTypeInfo
 	}
 	if err := s.repo.Save(n); err != nil {
 		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("notifications:user:%s:*", req.UserID.String()))
 	}
 	d := mapNotification(n)
 	return &d, nil
 }
 
 func (s *notificationService) GetUserNotifications(userID uuid.UUID, page, size int) (*dto.NotificationPageResult, error) {
+	cacheKey := fmt.Sprintf("notifications:user:%s:page:%d:size:%d", userID.String(), page, size)
+	if s.cache != nil {
+		var cached dto.NotificationPageResult
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	offset := page * size
 	notifs, total, err := s.repo.FindByUser(userID, offset, size)
 	if err != nil {
@@ -89,7 +105,7 @@ func (s *notificationService) GetUserNotifications(userID uuid.UUID, page, size 
 	}
 
 	totalPages := int(math.Ceil(float64(total) / float64(size)))
-	return &dto.NotificationPageResult{
+	result := &dto.NotificationPageResult{
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
@@ -97,7 +113,11 @@ func (s *notificationService) GetUserNotifications(userID uuid.UUID, page, size 
 		PageSize:      size,
 		HasNext:       page < totalPages-1,
 		HasPrevious:   page > 0,
-	}, nil
+	}
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *notificationService) MarkAsRead(id uuid.UUID, userID uuid.UUID) (*dto.NotificationDTO, error) {
@@ -108,15 +128,21 @@ func (s *notificationService) MarkAsRead(id uuid.UUID, userID uuid.UUID) (*dto.N
 	if n.UserID != userID {
 		return nil, errors.New("unauthorized")
 	}
-	n.IsRead = true
+	n.Read = true
 	if err := s.repo.Save(n); err != nil {
 		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("notifications:user:%s:*", userID.String()))
 	}
 	d := mapNotification(n)
 	return &d, nil
 }
 
 func (s *notificationService) MarkAllAsRead(userID uuid.UUID) error {
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("notifications:user:%s:*", userID.String()))
+	}
 	return s.repo.MarkAllRead(userID)
 }
 
@@ -132,9 +158,15 @@ func (s *notificationService) DeleteNotification(id uuid.UUID, userID uuid.UUID)
 	if n.UserID != userID {
 		return errors.New("unauthorized")
 	}
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("notifications:user:%s:*", userID.String()))
+	}
 	return s.repo.Delete(n)
 }
 
 func (s *notificationService) DeleteAllUserNotifications(userID uuid.UUID) error {
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("notifications:user:%s:*", userID.String()))
+	}
 	return s.repo.DeleteAllByUser(userID)
 }

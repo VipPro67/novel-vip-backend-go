@@ -1,11 +1,13 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -21,6 +23,7 @@ type NovelService struct {
 	chapterRepo  *repository.ChapterRepository
 	fileRepo     *repository.FileMetadataRepository
 	storage      storage.Provider
+	cache        cache.Cache
 }
 
 func NewNovelService(
@@ -31,6 +34,7 @@ func NewNovelService(
 	chapterRepo *repository.ChapterRepository,
 	fileRepo *repository.FileMetadataRepository,
 	store storage.Provider,
+	cacheClient cache.Cache,
 ) *NovelService {
 	return &NovelService{
 		novelRepo:    novelRepo,
@@ -40,26 +44,51 @@ func NewNovelService(
 		chapterRepo:  chapterRepo,
 		fileRepo:     fileRepo,
 		storage:      store,
+		cache:        cacheClient,
 	}
 }
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
 func (s *NovelService) GetByID(id uuid.UUID) (*dto.NovelDTO, error) {
+	key := fmt.Sprintf("novel:id:%s", id.String())
+	if s.cache != nil {
+		var cached dto.NovelDTO
+		ok, err := s.cache.Get(context.Background(), key, &cached)
+		if err == nil && ok {
+			return &cached, nil
+		}
+	}
+
 	n, err := s.novelRepo.FindByID(id)
 	if err != nil {
 		return nil, err
 	}
 	d := mapNovel(n)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), key, d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
 func (s *NovelService) GetBySlug(slug string) (*dto.NovelDTO, error) {
+	key := fmt.Sprintf("novel:slug:%s", slug)
+	if s.cache != nil {
+		var cached dto.NovelDTO
+		ok, err := s.cache.Get(context.Background(), key, &cached)
+		if err == nil && ok {
+			return &cached, nil
+		}
+	}
+
 	n, err := s.novelRepo.FindBySlug(slug)
 	if err != nil {
 		return nil, err
 	}
 	d := mapNovel(n)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), key, d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
@@ -223,6 +252,10 @@ func (s *NovelService) Create(req dto.NovelCreateRequest, ownerID uuid.UUID) (*d
 	}
 	full, _ := s.novelRepo.FindByID(novel.ID)
 	d := mapNovel(full)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), fmt.Sprintf("novel:id:%s", d.ID.String()), d, 10*time.Minute)
+		_ = s.cache.Set(context.Background(), fmt.Sprintf("novel:slug:%s", d.Slug), d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
@@ -231,6 +264,7 @@ func (s *NovelService) Update(id uuid.UUID, req dto.NovelCreateRequest) (*dto.No
 	if err != nil {
 		return nil, err
 	}
+	oldSlug := novel.Slug
 	novel.Title = req.Title
 	novel.TitleNormalized = util.NormalizeText(req.Title)
 	novel.Description = req.Description
@@ -247,6 +281,11 @@ func (s *NovelService) Update(id uuid.UUID, req dto.NovelCreateRequest) (*dto.No
 
 	if err := s.novelRepo.Save(novel); err != nil {
 		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("novel:id:%s", id.String()), fmt.Sprintf("novel:slug:%s", oldSlug))
+		_ = s.cache.Set(context.Background(), fmt.Sprintf("novel:id:%s", id.String()), mapNovel(novel), 10*time.Minute)
+		_ = s.cache.Set(context.Background(), fmt.Sprintf("novel:slug:%s", novel.Slug), mapNovel(novel), 10*time.Minute)
 	}
 	full, _ := s.novelRepo.FindByID(id)
 	d := mapNovel(full)
@@ -282,6 +321,11 @@ func (s *NovelService) UpdateCover(id uuid.UUID, imageData []byte, fileName, con
 		return nil, err
 	}
 	d := mapNovel(novel)
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("novel:id:%s", id.String()), fmt.Sprintf("novel:slug:%s", novel.Slug))
+		_ = s.cache.Set(context.Background(), fmt.Sprintf("novel:id:%s", id.String()), d, 10*time.Minute)
+		_ = s.cache.Set(context.Background(), fmt.Sprintf("novel:slug:%s", novel.Slug), d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
@@ -289,6 +333,9 @@ func (s *NovelService) Delete(id uuid.UUID) error {
 	novel, err := s.novelRepo.FindByID(id)
 	if err != nil {
 		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("novel:id:%s", id.String()), fmt.Sprintf("novel:slug:%s", novel.Slug))
 	}
 	return s.novelRepo.Delete(novel)
 }
@@ -303,6 +350,9 @@ func (s *NovelService) UpdateRating(id uuid.UUID, rating int) (*dto.NovelDTO, er
 		return nil, err
 	}
 	d := mapNovel(novel)
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("novel:id:%s", id.String()), fmt.Sprintf("novel:slug:%s", novel.Slug))
+	}
 	return &d, nil
 }
 
@@ -461,7 +511,7 @@ func (s *NovelService) attachTags(novel *model.Novel, names []string) {
 
 // ─── Admin helpers ────────────────────────────────────────────────────────────
 
-func (s *NovelService) Count() int64              { return s.novelRepo.Count() }
-func (s *NovelService) CountUpdatedToday() int64  { return s.novelRepo.CountUpdatedAfter(time.Now().Add(-24 * time.Hour)) }
-
-
+func (s *NovelService) Count() int64 { return s.novelRepo.Count() }
+func (s *NovelService) CountUpdatedToday() int64 {
+	return s.novelRepo.CountUpdatedAfter(time.Now().Add(-24 * time.Hour))
+}

@@ -1,10 +1,14 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -28,13 +32,15 @@ type ratingService struct {
 	ratingRepo *repository.RatingRepository
 	novelRepo  *repository.NovelRepository
 	userRepo   *repository.UserRepository
+	cache      cache.Cache
 }
 
-func NewRatingService(ratingRepo *repository.RatingRepository, novelRepo *repository.NovelRepository, userRepo *repository.UserRepository) RatingService {
+func NewRatingService(ratingRepo *repository.RatingRepository, novelRepo *repository.NovelRepository, userRepo *repository.UserRepository, cacheClient cache.Cache) RatingService {
 	return &ratingService{
 		ratingRepo: ratingRepo,
 		novelRepo:  novelRepo,
 		userRepo:   userRepo,
+		cache:      cacheClient,
 	}
 }
 
@@ -55,16 +61,25 @@ func mapRating(r *model.Rating) dto.RatingDTO {
 		return dto.RatingDTO{}
 	}
 	return dto.RatingDTO{
-		ID:        r.ID,
-		Score:     r.Score,
-		Comment:   r.Comment,
-		User:      mapUserSummary(r.User),
-		NovelID:   r.NovelID,
-		CreatedAt: r.CreatedAt,
+		ID:         r.ID,
+		Score:      r.Score,
+		Review:     r.Review,
+		UserID:     r.UserID,
+		Username:   r.User.Username,
+		NovelID:    r.NovelID,
+		NovelTitle: r.Novel.Title,
+		CreatedAt:  r.CreatedAt,
 	}
 }
 
 func (s *ratingService) GetNovelRatings(novelID uuid.UUID, page, size int) (*dto.RatingPageResult, error) {
+	cacheKey := fmt.Sprintf("ratings:novel:%s:page:%d:size:%d", novelID.String(), page, size)
+	if s.cache != nil {
+		var cached dto.RatingPageResult
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
 	offset := page * size
 	ratings, total, err := s.ratingRepo.FindByNovel(novelID, offset, size)
 	if err != nil {
@@ -77,7 +92,7 @@ func (s *ratingService) GetNovelRatings(novelID uuid.UUID, page, size int) (*dto
 	}
 
 	totalPages := int(math.Ceil(float64(total) / float64(size)))
-	return &dto.RatingPageResult{
+	result := &dto.RatingPageResult{
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
@@ -85,7 +100,11 @@ func (s *ratingService) GetNovelRatings(novelID uuid.UUID, page, size int) (*dto
 		PageSize:      size,
 		HasNext:       page < totalPages-1,
 		HasPrevious:   page > 0,
-	}, nil
+	}
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *ratingService) RateNovel(userID, novelID uuid.UUID, req *dto.RatingCreateRequest) (*dto.RatingDTO, error) {
@@ -98,10 +117,15 @@ func (s *ratingService) RateNovel(userID, novelID uuid.UUID, req *dto.RatingCrea
 	if err == nil && existing != nil {
 		// Update existing rating instead
 		existing.Score = req.Score
-		existing.Comment = req.Comment
+		existing.Review = req.Review
+
 		err = s.ratingRepo.Save(existing)
 		if err != nil {
 			return nil, err
+		}
+		if s.cache != nil {
+			_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("ratings:novel:%s:*", novelID.String()))
+			_ = s.cache.Delete(context.Background(), fmt.Sprintf("ratings:stats:novel:%s", novelID.String()), fmt.Sprintf("ratings:summary:novel:%s", novelID.String()))
 		}
 		dtoRating := mapRating(existing)
 		return &dtoRating, nil
@@ -111,7 +135,7 @@ func (s *ratingService) RateNovel(userID, novelID uuid.UUID, req *dto.RatingCrea
 		UserID:  userID,
 		NovelID: novelID,
 		Score:   req.Score,
-		Comment: req.Comment,
+		Review:  req.Review,
 	}
 	err = s.ratingRepo.Save(rating)
 	if err != nil {
@@ -144,10 +168,22 @@ func (s *ratingService) DeleteRating(novelID uuid.UUID, userID uuid.UUID) error 
 		}
 		return err
 	}
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("ratings:novel:%s:*", novelID.String()))
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("ratings:stats:novel:%s", novelID.String()), fmt.Sprintf("ratings:summary:novel:%s", novelID.String()))
+	}
 	return s.ratingRepo.Delete(rating)
 }
 
 func (s *ratingService) GetRatingStats(novelID uuid.UUID) (*dto.RatingStatsDTO, error) {
+	cacheKey := fmt.Sprintf("ratings:stats:novel:%s", novelID.String())
+	if s.cache != nil {
+		var cached dto.RatingStatsDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	_, err := s.novelRepo.FindByID(novelID)
 	if err != nil {
 		return nil, errors.New("novel not found")
@@ -156,26 +192,38 @@ func (s *ratingService) GetRatingStats(novelID uuid.UUID) (*dto.RatingStatsDTO, 
 	totalRatings := s.ratingRepo.CountByNovel(novelID)
 	avgRating := s.ratingRepo.AvgByNovel(novelID)
 	distMap := s.ratingRepo.GetRatingDistribution(novelID)
-	
+
 	distArr := make([]int, 5)
 	for i := 1; i <= 5; i++ {
 		distArr[i-1] = int(distMap[i])
 	}
 
-	return &dto.RatingStatsDTO{
+	result := &dto.RatingStatsDTO{
 		AverageRating:      avgRating,
 		TotalRatings:       totalRatings,
 		RatingDistribution: distArr,
-	}, nil
+	}
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *ratingService) GetRatingSummary(novelID uuid.UUID) (*dto.RatingSummaryDTO, error) {
+	cacheKey := fmt.Sprintf("ratings:summary:novel:%s", novelID.String())
+	if s.cache != nil {
+		var cached dto.RatingSummaryDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	stats, err := s.GetRatingStats(novelID)
 	if err != nil {
 		return nil, err
 	}
 	distMap := s.ratingRepo.GetRatingDistribution(novelID)
-	
+
 	// Get latest rating
 	var latestRatingDTO *dto.RatingDTO
 	latestRatings, _, _ := s.ratingRepo.FindByNovel(novelID, 0, 1)
@@ -203,12 +251,12 @@ func (s *ratingService) UpdateRating(ratingID uuid.UUID, userID uuid.UUID, req *
 	}
 
 	rating.Score = req.Score
-	rating.Comment = req.Review
+	rating.Review = req.Review
 	err = s.ratingRepo.Save(rating)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	savedRating, _ := s.ratingRepo.FindByID(ratingID)
 	dtoRating := mapRating(savedRating)
 	return &dtoRating, nil
@@ -250,4 +298,3 @@ func (s *ratingService) GetRatingDistribution(novelID uuid.UUID) (map[int]int64,
 	dist := s.ratingRepo.GetRatingDistribution(novelID)
 	return dist, nil
 }
-

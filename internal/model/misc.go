@@ -9,10 +9,10 @@ import (
 type SyncStatus string
 
 const (
-	SyncStatusPending   SyncStatus = "PENDING"
-	SyncStatusSyncing   SyncStatus = "SYNCING"
-	SyncStatusSuccess   SyncStatus = "SUCCESS"
-	SyncStatusFailed    SyncStatus = "FAILED"
+	SyncStatusPending SyncStatus = "PENDING"
+	SyncStatusSyncing SyncStatus = "SYNCING"
+	SyncStatusSuccess SyncStatus = "SUCCESS"
+	SyncStatusFailed  SyncStatus = "FAILED"
 )
 
 // NovelSource maps to `novel_sources` table (for crawler/sync)
@@ -34,10 +34,10 @@ type NovelSource struct {
 type VideoSeries struct {
 	Base
 
-	Title       string  `gorm:"not null" json:"title"`
-	Description string  `gorm:"type:text" json:"description"`
+	Title        string `gorm:"not null" json:"title"`
+	Description  string `gorm:"type:text" json:"description"`
 	ThumbnailURL string `json:"thumbnailUrl"`
-	Order       int     `gorm:"default:0" json:"order"`
+	Order        int    `gorm:"default:0" json:"order"`
 
 	Videos []Video `gorm:"foreignKey:SeriesID" json:"videos,omitempty"`
 	Novels []Novel `gorm:"many2many:novel_video_series;" json:"-"`
@@ -86,17 +86,41 @@ const (
 	SystemJobTypeChapterAudio      SystemJobType = "CHAPTER_AUDIO"
 )
 
+type EpubImportType string
+
+const (
+	EpubImportTypeCreateNovel    EpubImportType = "CREATE_NOVEL"
+	EpubImportTypeAppendChapters EpubImportType = "APPEND_CHAPTERS"
+)
+
 // SystemJob maps to `system_jobs` table
 type SystemJob struct {
 	Base
 
-	JobType       SystemJobType   `gorm:"not null" json:"jobType"`
-	Status        SystemJobStatus `gorm:"not null;default:'QUEUED'" json:"status"`
-	StatusMessage string          `gorm:"type:text" json:"statusMessage"`
-	Payload       string          `gorm:"type:text" json:"payload"` // JSON payload
+	Type       SystemJobType   `gorm:"not null" json:"type"`
+	Status     SystemJobStatus `gorm:"not null;default:'QUEUED'" json:"status"`
+	ImportType *EpubImportType `gorm:"type:varchar(50)" json:"importType,omitempty"`
 
-	UserID        *uuid.UUID `gorm:"type:uuid;index" json:"userId,omitempty"`
-	NovelID       *uuid.UUID `gorm:"type:uuid;index" json:"novelId,omitempty"`
+	ImportFileID *uuid.UUID    `gorm:"type:uuid;index" json:"importFileId,omitempty"`
+	ImportFile   *FileMetadata `gorm:"foreignKey:ImportFileID" json:"importFile,omitempty"`
+
+	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"userId"`
+
+	NovelID *uuid.UUID `gorm:"type:uuid;index" json:"novelId,omitempty"`
+
+	Slug            string `gorm:"type:varchar(255)" json:"slug,omitempty"`
+	RequestedStatus string `gorm:"type:varchar(50)" json:"requestedStatus,omitempty"`
+
 	ChapterID     *uuid.UUID `gorm:"type:uuid;index" json:"chapterId,omitempty"`
-	ChapterNumber int        `json:"chapterNumber,omitempty"`
+	ChapterNumber *int       `json:"chapterNumber,omitempty"`
+
+	StatusMessage string `gorm:"type:text" json:"statusMessage,omitempty"`
+
+	TotalChapters     int `gorm:"default:0" json:"totalChapters"`
+	ChaptersProcessed int `gorm:"default:0" json:"chaptersProcessed"`
+	AudioCompleted    int `gorm:"default:0" json:"audioCompleted"`
+
+	CompletedAt *time.Time `json:"completedAt,omitempty"`
+
+	OriginalFileName string `gorm:"type:varchar(255)" json:"originalFileName,omitempty"`
 }

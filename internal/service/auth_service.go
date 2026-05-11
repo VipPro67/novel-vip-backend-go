@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/config"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
@@ -27,6 +28,7 @@ type AuthService struct {
 	systemJobRepo    *repository.SystemJobRepository
 	jwtUtil          *util.JWTUtil
 	cfg              *config.Config
+	cache            cache.Cache
 }
 
 func NewAuthService(
@@ -36,6 +38,7 @@ func NewAuthService(
 	systemJobRepo *repository.SystemJobRepository,
 	jwtUtil *util.JWTUtil,
 	cfg *config.Config,
+	cacheClient cache.Cache,
 ) *AuthService {
 	return &AuthService{
 		userRepo:         userRepo,
@@ -44,6 +47,7 @@ func NewAuthService(
 		systemJobRepo:    systemJobRepo,
 		jwtUtil:          jwtUtil,
 		cfg:              cfg,
+		cache:            cacheClient,
 	}
 }
 
@@ -59,12 +63,25 @@ type AuthResult struct {
 
 func (s *AuthService) Login(req dto.LoginRequest) (*AuthResult, error) {
 	email := util.NormalizeEmail(req.Email)
-	user, err := s.userRepo.FindByEmail(email)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, fmt.Errorf("user_not_found")
+	var user *model.User
+	if s.cache != nil {
+		var cachedUser model.User
+		if found, err := s.cache.Get(context.Background(), fmt.Sprintf("auth:user:%s", email), &cachedUser); err == nil && found {
+			user = &cachedUser
 		}
-		return nil, err
+	}
+	if user == nil {
+		var err error
+		user, err = s.userRepo.FindByEmail(email)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, fmt.Errorf("user_not_found")
+			}
+			return nil, err
+		}
+		if s.cache != nil {
+			_ = s.cache.Set(context.Background(), fmt.Sprintf("auth:user:%s", email), user, 10*time.Minute)
+		}
 	}
 
 	if !user.EmailVerified {
@@ -332,13 +349,11 @@ func (s *AuthService) isTokenExpired(user *model.User) bool {
 }
 
 func (s *AuthService) queueEmailVerification(user *model.User) {
-	payload, _ := json.Marshal(map[string]string{"userId": user.ID.String()})
 	job := &model.SystemJob{
-		JobType:       model.SystemJobTypeEmailVerification,
+		Type:          model.SystemJobTypeEmailVerification,
 		Status:        model.SystemJobStatusQueued,
 		StatusMessage: "Queued email verification",
-		UserID:        &user.ID,
-		Payload:       string(payload),
+		UserID:        user.ID,
 	}
 	s.systemJobRepo.Save(job)
 }
@@ -364,14 +379,14 @@ func (s *AuthService) createUserFromGoogle(info *googleTokenInfo, email string) 
 	username := s.generateUniqueUsername(base)
 
 	user := &model.User{
-		Username:      username,
-		Email:         email,
-		Password:      string(hashed),
-		FullName:      info.Name,
-		Avatar:        info.Picture,
-		EmailVerified: true,
+		Username:        username,
+		Email:           email,
+		Password:        string(hashed),
+		FullName:        info.Name,
+		Avatar:          info.Picture,
+		EmailVerified:   true,
 		EmailVerifiedAt: &now,
-		Roles:         []model.Role{*userRole},
+		Roles:           []model.Role{*userRole},
 	}
 	if err := s.userRepo.Save(user); err != nil {
 		return nil, err

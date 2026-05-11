@@ -54,7 +54,7 @@ func NewRatingRepository(db *gorm.DB) *RatingRepository { return &RatingReposito
 func (r *RatingRepository) FindByUserAndNovel(userID, novelID uuid.UUID) (*model.Rating, error) {
 	var rating model.Rating
 
-	err := r.db.
+	err := r.db.Preload("User").Preload("Novel").
 		Where("user_id = ? AND novel_id = ?", userID, novelID).
 		First(&rating).Error
 
@@ -233,12 +233,12 @@ func (r *NotificationRepository) DeleteAllByUser(userID uuid.UUID) error {
 
 func (r *NotificationRepository) MarkAllRead(userID uuid.UUID) error {
 	return r.db.Model(&model.Notification{}).Where("user_id = ?", userID).
-		Update("is_read", true).Error
+		Update("read", true).Error
 }
 
 func (r *NotificationRepository) CountUnread(userID uuid.UUID) int64 {
 	var count int64
-	r.db.Model(&model.Notification{}).Where("user_id = ? AND is_read = false", userID).Count(&count)
+	r.db.Model(&model.Notification{}).Where("user_id = ? AND read = false", userID).Count(&count)
 	return count
 }
 
@@ -270,7 +270,7 @@ func NewReadingHistoryRepository(db *gorm.DB) *ReadingHistoryRepository {
 
 func (r *ReadingHistoryRepository) FindByID(id uuid.UUID) (*model.ReadingHistory, error) {
 	var rh model.ReadingHistory
-	err := r.db.Preload("Novel").Preload("Chapter").First(&rh, "id = ?", id).Error
+	err := r.db.Preload("Novel").First(&rh, "id = ?", id).Error
 	return &rh, err
 }
 
@@ -284,7 +284,7 @@ func (r *ReadingHistoryRepository) FindByUser(userID uuid.UUID, offset, limit in
 	var rhs []model.ReadingHistory
 	var total int64
 	r.db.Model(&model.ReadingHistory{}).Where("user_id = ?", userID).Count(&total)
-	err := r.db.Preload("Novel.CoverImage").Preload("Chapter").
+	err := r.db.Preload("Novel.CoverImage").
 		Where("user_id = ?", userID).Order("updated_at DESC").Offset(offset).Limit(limit).Find(&rhs).Error
 	return rhs, total, err
 }
@@ -301,7 +301,7 @@ func (r *ReadingHistoryRepository) FindByUserID(userID uuid.UUID, offset, limit 
 	}
 
 	//orderClause := sortBy + " " + sortDir
-	err = query.Preload("Novel").Preload("Chapter").
+	err = query.Preload("Novel").
 		//Order(orderClause).
 		Offset(offset).
 		Limit(limit).
@@ -322,7 +322,7 @@ func (r *ReadingHistoryRepository) FindByNovelID(novelID uuid.UUID, offset, limi
 	}
 
 	orderClause := sortBy + " " + sortDir
-	err = query.Preload("Novel").Preload("Chapter").
+	err = query.Preload("Novel").
 		Order(orderClause).
 		Offset(offset).
 		Limit(limit).
@@ -334,7 +334,7 @@ func (r *ReadingHistoryRepository) FindByNovelID(novelID uuid.UUID, offset, limi
 // FindLatestByUserAndNovel gets the latest reading history entry for a user's novel
 func (r *ReadingHistoryRepository) FindLatestByUserAndNovel(userID, novelID uuid.UUID) (*model.ReadingHistory, error) {
 	var rh model.ReadingHistory
-	err := r.db.Preload("Novel").Preload("Chapter").
+	err := r.db.Preload("Novel").
 		Where("user_id = ? AND novel_id = ?", userID, novelID).
 		Order("updated_at DESC").
 		First(&rh).Error

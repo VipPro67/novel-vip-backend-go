@@ -18,10 +18,6 @@ type ReadingHistory struct {
 	LastReadAt           time.Time `gorm:"column:last_read_at" json:"lastReadAt"`
 }
 
-func (ReadingHistory) TableName() string {
-	return "reading_history"
-}
-
 // ReaderSettings maps to `reader_settings` table
 type ReaderSettings struct {
 	Base

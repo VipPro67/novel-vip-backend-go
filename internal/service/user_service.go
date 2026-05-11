@@ -1,10 +1,14 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -22,12 +26,14 @@ type UserService interface {
 type userService struct {
 	userRepo *repository.UserRepository
 	roleRepo *repository.RoleRepository
+	cache    cache.Cache
 }
 
-func NewUserService(userRepo *repository.UserRepository, roleRepo *repository.RoleRepository) UserService {
+func NewUserService(userRepo *repository.UserRepository, roleRepo *repository.RoleRepository, cacheClient cache.Cache) UserService {
 	return &userService{
 		userRepo: userRepo,
 		roleRepo: roleRepo,
+		cache:    cacheClient,
 	}
 }
 
@@ -77,11 +83,22 @@ func (s *userService) GetAllUsers(page, size int, sortBy, sortDir string) (*dto.
 }
 
 func (s *userService) GetUserProfile(id uuid.UUID) (*dto.UserDTO, error) {
+	cacheKey := fmt.Sprintf("user:profile:%s", id.String())
+	if s.cache != nil {
+		var cached dto.UserDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	u, err := s.userRepo.FindByID(id)
 	if err != nil {
 		return nil, errors.New("user not found")
 	}
 	dtoUser := mapUserToDTO(u)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, dtoUser, 10*time.Minute)
+	}
 	return &dtoUser, nil
 }
 
@@ -101,12 +118,21 @@ func (s *userService) UpdateUserProfile(id uuid.UUID, req dto.UpdateUserRequest)
 	if err := s.userRepo.Save(u); err != nil {
 		return nil, err
 	}
-
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("user:profile:%s", id.String()))
+	}
 	dtoUser := mapUserToDTO(u)
 	return &dtoUser, nil
 }
 
 func (s *userService) SearchUsers(req dto.UserSearchRequest) (*dto.UserPageResult, error) {
+	cacheKey := fmt.Sprintf("users:search:%s:%s:%s:%v:page:%d:size:%d", req.Username, req.Email, req.Role, req.Active, req.Page, req.Size)
+	if s.cache != nil {
+		var cached dto.UserPageResult
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
 	offset := req.Page * req.Size
 	users, total, err := s.userRepo.SearchUsers(req.Username, req.Email, req.Role, req.Active, offset, req.Size, req.SortBy, req.SortDir)
 	if err != nil {
@@ -119,7 +145,7 @@ func (s *userService) SearchUsers(req dto.UserSearchRequest) (*dto.UserPageResul
 	}
 
 	totalPages := int(math.Ceil(float64(total) / float64(req.Size)))
-	return &dto.UserPageResult{
+	result := &dto.UserPageResult{
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
@@ -127,7 +153,11 @@ func (s *userService) SearchUsers(req dto.UserSearchRequest) (*dto.UserPageResul
 		PageSize:      req.Size,
 		HasNext:       req.Page < totalPages-1,
 		HasPrevious:   req.Page > 0,
-	}, nil
+	}
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *userService) UpdateUserRoles(id uuid.UUID, roles []string) (*dto.UserDTO, error) {
@@ -162,6 +192,10 @@ func (s *userService) DeleteUser(id uuid.UUID) error {
 	u, err := s.userRepo.FindByID(id)
 	if err != nil {
 		return errors.New("user not found")
+	}
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("user:profile:%s", id.String()))
+		_ = s.cache.DeletePattern(context.Background(), "users:search:*")
 	}
 	return s.userRepo.Delete(u)
 }

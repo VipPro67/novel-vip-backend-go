@@ -1,10 +1,13 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -16,6 +19,7 @@ type ReadingHistoryService struct {
 	novelRepo          *repository.NovelRepository
 	chapterRepo        *repository.ChapterRepository
 	userRepo           *repository.UserRepository
+	cache              cache.Cache
 }
 
 func NewReadingHistoryService(
@@ -23,12 +27,14 @@ func NewReadingHistoryService(
 	novelRepo *repository.NovelRepository,
 	chapterRepo *repository.ChapterRepository,
 	userRepo *repository.UserRepository,
+	cacheClient cache.Cache,
 ) *ReadingHistoryService {
 	return &ReadingHistoryService{
 		readingHistoryRepo: readingHistoryRepo,
 		novelRepo:          novelRepo,
 		chapterRepo:        chapterRepo,
 		userRepo:           userRepo,
+		cache:              cacheClient,
 	}
 }
 
@@ -36,6 +42,13 @@ func NewReadingHistoryService(
 
 // GetUserReadingHistory gets paginated reading history for the current user
 func (s *ReadingHistoryService) GetUserReadingHistory(userID uuid.UUID, page, size int, sortBy, sortDir string) (*dto.ReadingHistoryPageResult, error) {
+	cacheKey := fmt.Sprintf("reading_history:user:%s:page:%d:size:%d:sortBy:%s:sortDir:%s", userID.String(), page, size, sortBy, sortDir)
+	if s.cache != nil {
+		var cached dto.ReadingHistoryPageResult
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
 	offset := page * size
 	histories, total, err := s.readingHistoryRepo.FindByUserID(userID, offset, size, sortBy, sortDir)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -52,7 +65,7 @@ func (s *ReadingHistoryService) GetUserReadingHistory(userID uuid.UUID, page, si
 		totalPages++
 	}
 
-	return &dto.ReadingHistoryPageResult{
+	result := &dto.ReadingHistoryPageResult{
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
@@ -60,7 +73,11 @@ func (s *ReadingHistoryService) GetUserReadingHistory(userID uuid.UUID, page, si
 		PageSize:      size,
 		HasNext:       page < totalPages-1,
 		HasPrevious:   page > 0,
-	}, nil
+	}
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 // GetNovelReadingHistory gets reading history for a specific novel
@@ -103,6 +120,14 @@ func (s *ReadingHistoryService) GetNovelReadingHistory(userID, novelID uuid.UUID
 
 // GetLastReadChapter gets the last read chapter for a novel
 func (s *ReadingHistoryService) GetLastReadChapter(userID, novelID uuid.UUID) (*dto.ReadingHistoryDTO, error) {
+	cacheKey := fmt.Sprintf("reading_history:last_read:user:%s:novel:%s", userID.String(), novelID.String())
+	if s.cache != nil {
+		var cached dto.ReadingHistoryDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	rh, err := s.readingHistoryRepo.FindLatestByUserAndNovel(userID, novelID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -112,6 +137,9 @@ func (s *ReadingHistoryService) GetLastReadChapter(userID, novelID uuid.UUID) (*
 	}
 
 	dto := s.modelToDTO(rh)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, dto, 10*time.Minute)
+	}
 	return &dto, nil
 }
 
@@ -146,7 +174,10 @@ func (s *ReadingHistoryService) UpdateReadingProgress(userID, novelID uuid.UUID,
 	if err := s.readingHistoryRepo.Save(rh); err != nil {
 		return nil, err
 	}
-
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("reading_history:user:%s:*", userID.String()))
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("reading_history:last_read:user:%s:novel:%s", userID.String(), novelID.String()))
+	}
 	dto := s.modelToDTO(rh)
 	return &dto, nil
 }
@@ -165,12 +196,20 @@ func (s *ReadingHistoryService) DeleteReadingHistory(userID, id uuid.UUID) error
 	if rh.UserID != userID {
 		return errors.New("not authorized")
 	}
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("reading_history:user:%s:*", userID.String()))
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("reading_history:last_read:user:%s:novel:%s", userID.String(), rh.NovelID.String()))
+	}
 
 	return s.readingHistoryRepo.Delete(id)
 }
 
 // ClearReadingHistory deletes all reading history for the current user
 func (s *ReadingHistoryService) ClearReadingHistory(userID uuid.UUID) error {
+	if s.cache != nil {
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("reading_history:user:%s:*", userID.String()))
+		_ = s.cache.DeletePattern(context.Background(), fmt.Sprintf("reading_history:last_read:user:%s:*", userID.String()))
+	}
 	return s.readingHistoryRepo.DeleteByUserID(userID)
 }
 

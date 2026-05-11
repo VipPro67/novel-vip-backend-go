@@ -1,9 +1,13 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -20,11 +24,12 @@ type ReaderSettingsService interface {
 }
 
 type readerSettingsService struct {
-	repo *repository.ReaderSettingsRepository
+	repo  *repository.ReaderSettingsRepository
+	cache cache.Cache
 }
 
-func NewReaderSettingsService(repo *repository.ReaderSettingsRepository) ReaderSettingsService {
-	return &readerSettingsService{repo}
+func NewReaderSettingsService(repo *repository.ReaderSettingsRepository, cacheClient cache.Cache) ReaderSettingsService {
+	return &readerSettingsService{repo: repo, cache: cacheClient}
 }
 
 func mapReaderSettings(s *model.ReaderSettings) dto.ReaderSettingsDTO {
@@ -59,6 +64,14 @@ func mapReaderSettings(s *model.ReaderSettings) dto.ReaderSettingsDTO {
 }
 
 func (s *readerSettingsService) GetUserSettings(userID uuid.UUID) (*dto.ReaderSettingsDTO, error) {
+	cacheKey := fmt.Sprintf("reader_settings:user:%s", userID.String())
+	if s.cache != nil {
+		var cached dto.ReaderSettingsDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	settings, err := s.repo.FindByUser(userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -95,6 +108,9 @@ func (s *readerSettingsService) GetUserSettings(userID uuid.UUID) (*dto.ReaderSe
 		return nil, err
 	}
 	d := mapReaderSettings(settings)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
@@ -170,6 +186,9 @@ func (s *readerSettingsService) UpdateSettings(userID uuid.UUID, req dto.ReaderS
 		return nil, err
 	}
 	d := mapReaderSettings(settings)
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("reader_settings:user:%s", userID.String()))
+	}
 	return &d, nil
 }
 
@@ -207,6 +226,9 @@ func (s *readerSettingsService) ResetSettings(userID uuid.UUID) (*dto.ReaderSett
 		return nil, err
 	}
 	d := mapReaderSettings(settings)
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("reader_settings:user:%s", userID.String()))
+	}
 	return &d, nil
 }
 

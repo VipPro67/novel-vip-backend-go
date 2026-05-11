@@ -1,12 +1,14 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
@@ -14,13 +16,14 @@ import (
 )
 
 type ChapterService struct {
-	chapterRepo      *repository.ChapterRepository
-	novelRepo        *repository.NovelRepository
-	fileRepo         *repository.FileMetadataRepository
+	chapterRepo       *repository.ChapterRepository
+	novelRepo         *repository.NovelRepository
+	fileRepo          *repository.FileMetadataRepository
 	chapterUnlockRepo *repository.ChapterUnlockRepository
-	userRepo         *repository.UserRepository
-	systemJobRepo    *repository.SystemJobRepository
-	store            storage.Provider
+	userRepo          *repository.UserRepository
+	systemJobRepo     *repository.SystemJobRepository
+	store             storage.Provider
+	cache             cache.Cache
 }
 
 func NewChapterService(
@@ -31,26 +34,39 @@ func NewChapterService(
 	userRepo *repository.UserRepository,
 	systemJobRepo *repository.SystemJobRepository,
 	store storage.Provider,
+	cacheClient cache.Cache,
 ) *ChapterService {
 	return &ChapterService{
-		chapterRepo:      chapterRepo,
-		novelRepo:        novelRepo,
-		fileRepo:         fileRepo,
+		chapterRepo:       chapterRepo,
+		novelRepo:         novelRepo,
+		fileRepo:          fileRepo,
 		chapterUnlockRepo: chapterUnlockRepo,
-		userRepo:         userRepo,
-		systemJobRepo:    systemJobRepo,
-		store:            store,
+		userRepo:          userRepo,
+		systemJobRepo:     systemJobRepo,
+		store:             store,
+		cache:             cacheClient,
 	}
 }
 
 // ─── Read ─────────────────────────────────────────────────────────────────────
 
 func (s *ChapterService) GetByID(id uuid.UUID) (*dto.ChapterDTO, error) {
+	cacheKey := fmt.Sprintf("chapter:id:%s", id.String())
+	if s.cache != nil {
+		var cached dto.ChapterDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	c, err := s.chapterRepo.FindByID(id)
 	if err != nil {
 		return nil, err
 	}
 	d := s.mapChapter(c)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
@@ -91,6 +107,14 @@ func (s *ChapterService) GetByNovelSlugAndNumber(slug string, num int) (*dto.Cha
 }
 
 func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.ChapterDetailDTO, error) {
+	cacheKey := fmt.Sprintf("chapter:novel:%s:number:%d", novelID.String(), num)
+	if s.cache != nil {
+		var cached dto.ChapterDetailDTO
+		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
+			return &cached, nil
+		}
+	}
+
 	c, err := s.chapterRepo.FindByNovelAndNumber(novelID, num)
 	if err != nil {
 		return nil, err
@@ -104,6 +128,9 @@ func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.C
 		if err == nil {
 			d.Content = content
 		}
+	}
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), cacheKey, d, 10*time.Minute)
 	}
 	return &d, nil
 }
@@ -160,6 +187,10 @@ func (s *ChapterService) Create(req dto.CreateChapterRequest, createdBy uuid.UUI
 	s.novelRepo.UpdateChapterCount(req.NovelID, count)
 
 	d := s.mapChapter(chapter)
+	if s.cache != nil {
+		cacheKey := fmt.Sprintf("chapter:id:%s", chapter.ID.String())
+		_ = s.cache.Set(context.Background(), cacheKey, d, 10*time.Minute)
+	}
 	return &d, nil
 }
 
@@ -186,6 +217,9 @@ func (s *ChapterService) UpdateContent(id uuid.UUID, req dto.UpdateChapterConten
 		return nil, err
 	}
 	d := s.mapChapter(chapter)
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("chapter:id:%s", chapter.ID.String()), fmt.Sprintf("chapter:novel:%s:number:%d", chapter.NovelID.String(), chapter.ChapterNumber))
+	}
 	return &d, nil
 }
 
@@ -206,6 +240,9 @@ func (s *ChapterService) UpdateInfo(id uuid.UUID, req dto.UpdateChapterInfoReque
 		return nil, err
 	}
 	d := s.mapChapter(chapter)
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("chapter:id:%s", chapter.ID.String()), fmt.Sprintf("chapter:novel:%s:number:%d", chapter.NovelID.String(), chapter.ChapterNumber))
+	}
 	return &d, nil
 }
 
@@ -222,6 +259,9 @@ func (s *ChapterService) Delete(id uuid.UUID) error {
 	}
 	if err := s.chapterRepo.Delete(chapter); err != nil {
 		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.Delete(context.Background(), fmt.Sprintf("chapter:id:%s", chapter.ID.String()), fmt.Sprintf("chapter:novel:%s:number:%d", chapter.NovelID.String(), chapter.ChapterNumber))
 	}
 	count := s.chapterRepo.Count(chapter.NovelID)
 	s.novelRepo.UpdateChapterCount(chapter.NovelID, count)
@@ -310,12 +350,12 @@ func (s *ChapterService) EnqueueChapterAudio(chapterID, userID uuid.UUID) (bool,
 	}
 
 	job := &model.SystemJob{
-		JobType:       model.SystemJobTypeChapterAudio,
+		Type:          model.SystemJobTypeChapterAudio,
 		Status:        model.SystemJobStatusQueued,
-		UserID:        &userID,
+		UserID:        userID,
 		NovelID:       &c.NovelID,
 		ChapterID:     &c.ID,
-		ChapterNumber: c.ChapterNumber,
+		ChapterNumber: &c.ChapterNumber,
 		StatusMessage: "Queued chapter audio generation",
 	}
 	// Here you would publish to message queue
@@ -455,7 +495,7 @@ func (s *ChapterService) mapChapter(c *model.Chapter) dto.ChapterDTO {
 		CreatedAt:     c.CreatedAt,
 		UpdatedAt:     c.UpdatedAt,
 	}
-	
+
 	if c.Novel != nil {
 		d.NovelTitle = c.Novel.Title
 	}

@@ -16,11 +16,11 @@ const (
 type Notification struct {
 	Base
 
-	Title   string           `gorm:"not null" json:"title"`
-	Content string           `gorm:"type:text" json:"content"`
-	Type    NotificationType `gorm:"not null;default:'INFO'" json:"type"`
-	IsRead  bool             `gorm:"default:false" json:"isRead"`
-	Link    string           `json:"link"`
+	Title            string           `gorm:"not null" json:"title"`
+	Message          string           `gorm:"type:text" json:"message"`
+	NotificationType NotificationType `gorm:"not null;default:'INFO'" json:"notification_type"`
+	Read             bool             `gorm:"default:false" json:"read"`
+	Reference        string           `json:"reference"`
 
 	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"userId"`
 	User   *User     `gorm:"foreignKey:UserID" json:"-"`

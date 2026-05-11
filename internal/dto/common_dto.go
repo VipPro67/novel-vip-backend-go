@@ -74,16 +74,23 @@ type CommentDTO struct {
 
 type RatingCreateRequest struct {
 	Score   int    `json:"score" binding:"required,min=1,max=5"`
-	Comment string `json:"comment"`
+	Review string `json:"review"`
 }
 
 type RatingDTO struct {
-	ID        uuid.UUID       `json:"id"`
-	Score     int             `json:"score"`
-	Comment   string          `json:"comment"`
-	User      *UserSummaryDTO `json:"user,omitempty"`
-	NovelID   uuid.UUID       `json:"novelId"`
-	CreatedAt time.Time       `json:"createdAt"`
+	ID         uuid.UUID `json:"id"`
+	IsActive   bool      `json:"isActive"`
+	IsDeleted  bool      `json:"isDeleted"`
+	CreatedBy  uuid.UUID `json:"createdBy"`
+	UpdatedBy  uuid.UUID `json:"updatedBy"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	UserID     uuid.UUID `json:"userId"`
+	Username   string    `json:"username"`
+	NovelID    uuid.UUID `json:"novelId"`
+	NovelTitle string    `json:"novelTitle"`
+	Score      int       `json:"score"`
+	Review     string    `json:"review"`
 }
 
 type RatingPageResult struct {
@@ -192,7 +199,7 @@ type NotificationPageResult struct {
 
 type SystemJobDTO struct {
 	ID            uuid.UUID `json:"id"`
-	JobType       string    `json:"jobType"`
+	Type          string    `json:"type"`
 	Status        string    `json:"status"`
 	StatusMessage string    `json:"statusMessage"`
 	CreatedAt     time.Time `json:"createdAt"`
