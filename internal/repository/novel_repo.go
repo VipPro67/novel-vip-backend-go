@@ -203,14 +203,26 @@ func (r *NovelRepository) Count() int64 {
 
 func (r *NovelRepository) CountByRatingRange(min, max int) int64 {
 	var c int64
-	r.db.Model(&model.Novel{}).Where("rating BETWEEN ? AND ?", min, max).Count(&c)
+	r.db.Model(&model.Novel{}).Where("rating BETWEEN ? AND ? AND is_deleted = false", min, max).Count(&c)
+	return c
+}
+
+func (r *NovelRepository) CountCreatedAfter(t time.Time) int64 {
+	var c int64
+	r.db.Model(&model.Novel{}).Where("created_at > ? AND is_deleted = false", t).Count(&c)
 	return c
 }
 
 func (r *NovelRepository) CountUpdatedAfter(t time.Time) int64 {
 	var c int64
-	r.db.Model(&model.Novel{}).Where("updated_at > ?", t).Count(&c)
+	r.db.Model(&model.Novel{}).Where("updated_at > ? AND is_deleted = false", t).Count(&c)
 	return c
+}
+
+func (r *NovelRepository) TotalViews() int64 {
+	var total int64
+	r.db.Model(&model.Novel{}).Where("is_deleted = false").Select("COALESCE(SUM(total_views), 0)").Scan(&total)
+	return total
 }
 
 func (r *NovelRepository) UpdateChapterCount(novelID uuid.UUID, count int64) error {

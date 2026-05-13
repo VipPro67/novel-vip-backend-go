@@ -16,6 +16,7 @@ func Setup(
 	rdb *redis.Client,
 	allowedOrigins string,
 	authH *handler.AuthHandler,
+	adminDashboardH *handler.AdminDashboardHandler,
 	novelH *handler.NovelHandler,
 	chapterH *handler.ChapterHandler,
 	favoriteH *handler.FavoriteHandler,
@@ -52,6 +53,11 @@ func Setup(
 		auth.POST("/google/verify", authH.GoogleVerify)
 		auth.POST("/google", authH.GoogleLogin)
 		auth.POST("/change-password", middleware.RequireAuth(), authH.ChangePassword)
+	}
+
+	admin := api.Group("/admin", middleware.RequireAuth(), middleware.RequireRole("ADMIN", "AUTHOR", "MODERATOR"))
+	{
+		admin.GET("/dashboard/stats", adminDashboardH.GetStats)
 	}
 
 	// ── Novels ──────────────────────────────────────────────────────────────────

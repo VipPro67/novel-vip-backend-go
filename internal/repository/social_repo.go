@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
@@ -44,6 +45,12 @@ func (r *CommentRepository) FindByChapter(chapterID uuid.UUID, offset, limit int
 
 func (r *CommentRepository) Save(c *model.Comment) error   { return r.db.Save(c).Error }
 func (r *CommentRepository) Delete(c *model.Comment) error { return r.db.Delete(c).Error }
+
+func (r *CommentRepository) CountCreatedAfter(t time.Time) int64 {
+	var count int64
+	r.db.Model(&model.Comment{}).Where("created_at > ? AND is_deleted = false", t).Count(&count)
+	return count
+}
 
 // ─── Rating ───────────────────────────────────────────────────────────────────
 
@@ -120,6 +127,12 @@ func (r *RatingRepository) GetRatingDistribution(novelID uuid.UUID) map[int]int6
 		dist[res.Score] = res.Count
 	}
 	return dist
+}
+
+func (r *RatingRepository) AvgAll() float64 {
+	var avg float64
+	r.db.Model(&model.Rating{}).Select("COALESCE(AVG(score), 0)").Scan(&avg)
+	return avg
 }
 
 // ─── Review ───────────────────────────────────────────────────────────────────

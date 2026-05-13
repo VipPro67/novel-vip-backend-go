@@ -33,7 +33,7 @@ func (h *AuthHandler) Signin(c *gin.Context) {
 		case "user_not_found":
 			resp.Fail(c, http.StatusNotFound, "User not found")
 		case "email_not_verified":
-			resp.Fail(c, http.StatusForbidden, "Please verify your email before signing in")
+			resp.Fail(c, http.StatusForbidden, "Please verify your email before signing in. We've sent you a fresh verification link.")
 		case "invalid_credentials":
 			resp.Fail(c, http.StatusUnauthorized, "Invalid username or password")
 		default:

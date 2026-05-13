@@ -85,6 +85,7 @@ func (s *AuthService) Login(req dto.LoginRequest) (*AuthResult, error) {
 	}
 
 	if !user.EmailVerified {
+		s.resendVerificationSilently(user)
 		return nil, fmt.Errorf("email_not_verified")
 	}
 
@@ -172,7 +173,11 @@ func (s *AuthService) VerifyEmail(token string) error {
 	user.EmailVerificationToken = nil
 	user.EmailVerificationExpiresAt = nil
 	user.EmailVerificationSentAt = nil
-	return s.userRepo.Save(user)
+	if err := s.userRepo.Save(user); err != nil {
+		return err
+	}
+	s.invalidateAuthUserCache(user.Email)
+	return nil
 }
 
 // ─── Refresh Token ────────────────────────────────────────────────────────────
@@ -289,7 +294,11 @@ func (s *AuthService) ChangePassword(userID uuid.UUID, req dto.ChangePasswordReq
 		return err
 	}
 	user.Password = string(hashed)
-	return s.userRepo.Save(user)
+	if err := s.userRepo.Save(user); err != nil {
+		return err
+	}
+	s.invalidateAuthUserCache(user.Email)
+	return nil
 }
 
 // ─── Private helpers ──────────────────────────────────────────────────────────
@@ -356,6 +365,17 @@ func (s *AuthService) queueEmailVerification(user *model.User) {
 		UserID:        user.ID,
 	}
 	s.systemJobRepo.Save(job)
+}
+
+func authUserCacheKey(email string) string {
+	return fmt.Sprintf("auth:user:%s", util.NormalizeEmail(email))
+}
+
+func (s *AuthService) invalidateAuthUserCache(email string) {
+	if s.cache == nil {
+		return
+	}
+	_ = s.cache.Delete(context.Background(), authUserCacheKey(email))
 }
 
 func (s *AuthService) resendVerificationSilently(user *model.User) {

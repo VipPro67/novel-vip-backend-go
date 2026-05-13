@@ -74,6 +74,7 @@ func main() {
 	chapterUnlockRepo := repository.NewChapterUnlockRepository(db)
 	favRepo := repository.NewFavoriteRepository(db)
 	ratingRepo := repository.NewRatingRepository(db)
+	commentRepo := repository.NewCommentRepository(db)
 	notificationRepo := repository.NewNotificationRepository(db)
 	readerSettingsRepo := repository.NewReaderSettingsRepository(db)
 	readingHistoryRepo := repository.NewReadingHistoryRepository(db)
@@ -88,6 +89,7 @@ func main() {
 	readerSettingsSvc := service.NewReaderSettingsService(readerSettingsRepo, redisCache)
 	favSvc := service.NewFavoriteService(favRepo, novelRepo, redisCache)
 	ratingSvc := service.NewRatingService(ratingRepo, novelRepo, userRepo, redisCache)
+	adminDashboardSvc := service.NewAdminDashboardService(userRepo, novelRepo, chapterRepo, ratingRepo, commentRepo)
 	userSvc := service.NewUserService(userRepo, roleRepo, redisCache)
 	readingHistorySvc := service.NewReadingHistoryService(readingHistoryRepo, novelRepo, chapterRepo, userRepo, redisCache)
 
@@ -99,6 +101,7 @@ func main() {
 	readerSettingsH := handler.NewReaderSettingsHandler(readerSettingsSvc)
 	favH := handler.NewFavoriteHandler(favSvc)
 	ratingH := handler.NewRatingHandler(ratingSvc)
+	adminDashboardH := handler.NewAdminDashboardHandler(adminDashboardSvc)
 	userH := handler.NewUserHandler(userSvc, authSvc)
 	readingHistoryH := handler.NewReadingHistoryHandler(readingHistorySvc)
 
@@ -110,7 +113,7 @@ func main() {
 
 	router.Setup(engine, rdb,
 		cfg.Server.AllowedOrigins,
-		authH, novelH, chapterH, favH, ratingH, userH, notificationH, readerSettingsH, readingHistoryH,
+		authH, adminDashboardH, novelH, chapterH, favH, ratingH, userH, notificationH, readerSettingsH, readingHistoryH,
 	)
 
 	addr := ":" + cfg.Server.Port

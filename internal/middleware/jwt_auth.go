@@ -29,6 +29,7 @@ func JWTAuth() gin.HandlerFunc {
 
 		claims, err := parseToken(tokenStr)
 		if err != nil {
+			clearTokenCookies(c) // Clear cookies on invalid token
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Invalid or expired token",
@@ -64,26 +65,6 @@ func JWTAuth() gin.HandlerFunc {
 func RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, exists := c.Get(ContextUserID); !exists {
-			c.SetCookie(
-				"refreshToken",
-				"",
-				-1,
-				"/",
-				"",
-				true,
-				true,
-			)
-
-			c.SetCookie(
-				"accessToken",
-				"",
-				-1,
-				"/",
-				"",
-				true,
-				true,
-			)
-
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Authentication required",
@@ -168,4 +149,9 @@ func parseToken(tokenStr string) (jwt.MapClaims, error) {
 		return nil, jwt.ErrTokenInvalidClaims
 	}
 	return claims, nil
+}
+
+func clearTokenCookies(c *gin.Context) {
+	c.SetCookie("accessToken", "", -1, "/", "", false, true)
+	c.SetCookie("refreshToken", "", -1, "/", "", false, true)
 }

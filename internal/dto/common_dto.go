@@ -73,7 +73,7 @@ type CommentDTO struct {
 // ─── Rating DTOs ──────────────────────────────────────────────────────────────
 
 type RatingCreateRequest struct {
-	Score   int    `json:"score" binding:"required,min=1,max=5"`
+	Score  int    `json:"score" binding:"required,min=1,max=5"`
 	Review string `json:"review"`
 }
 
@@ -236,6 +236,11 @@ type DashboardStatsDTO struct {
 	TotalViews     int64   `json:"totalViews"`
 	NewUsersToday  int64   `json:"newUsersToday"`
 	NewNovelsToday int64   `json:"newNovelsToday"`
+	PopularNovels  int64   `json:"popularNovels"`
+	ChaptersToday  int64   `json:"chaptersToday"`
+	ViewsGrowth    int64   `json:"viewsGrowth"`
 	ActiveUsers    int64   `json:"activeUsers"`
 	AvgRating      float64 `json:"avgRating"`
+	CommentsToday  int64   `json:"commentsToday"`
+	CommentsGrowth int64   `json:"commentsGrowth"`
 }
