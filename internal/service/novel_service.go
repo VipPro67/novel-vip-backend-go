@@ -550,6 +550,9 @@ func mapNovel(n *model.Novel) dto.NovelDTO {
 		TotalViews:    n.TotalViews,
 		MonthlyViews:  n.MonthlyViews,
 		DailyViews:    n.DailyViews,
+		Categories:    make([]dto.CategoryDTO, 0, len(n.Categories)),
+		Genres:        make([]dto.GenreDTO, 0, len(n.Genres)),
+		Tags:          make([]dto.TagDTO, 0, len(n.Tags)),
 		CreatedAt:     n.CreatedAt,
 		UpdatedAt:     n.UpdatedAt,
 	}

@@ -48,9 +48,9 @@ type NovelDTO struct {
 	ImageURL      string           `json:"imageUrl,omitempty"`
 	CoverImage    *FileMetadataDTO `json:"coverImage,omitempty"`
 	Owner         *UserSummaryDTO  `json:"owner,omitempty"`
-	Categories    []CategoryDTO    `json:"categories,omitempty"`
-	Genres        []GenreDTO       `json:"genres,omitempty"`
-	Tags          []TagDTO         `json:"tags,omitempty"`
+	Categories    []CategoryDTO    `json:"categories"`
+	Genres        []GenreDTO       `json:"genres"`
+	Tags          []TagDTO         `json:"tags"`
 	CreatedAt     time.Time        `json:"createdAt"`
 	UpdatedAt     time.Time        `json:"updatedAt"`
 }
