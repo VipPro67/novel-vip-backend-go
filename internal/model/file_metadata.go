@@ -9,9 +9,12 @@ type FileMetadata struct {
 	FileName    string `gorm:"not null" json:"fileName"`
 	FileURL     string `gorm:"not null" json:"fileUrl"`
 	ContentType string `json:"contentType"`
+	StorageKey  string `gorm:"column:public_id" json:"storageKey"`
+	Type        string `json:"type"`
 	Size        int64  `json:"size"`
-	StorageKey  string `json:"storageKey"`   // public_id for Cloudinary, key for S3
-	Provider    string `json:"provider"`     // cloudinary, s3, gcs
-	Bucket      string `json:"bucket"`       // S3 bucket name if applicable
-	UploadedBy  *uuid.UUID `gorm:"type:uuid" json:"uploadedBy,omitempty"`
+
+	// Legacy fields kept for compile compatibility with existing upload flows.
+	Provider   string     `gorm:"-" json:"provider,omitempty"`
+	Bucket     string     `gorm:"-" json:"bucket,omitempty"`
+	UploadedBy *uuid.UUID `gorm:"-" json:"uploadedBy,omitempty"`
 }

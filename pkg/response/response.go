@@ -4,27 +4,27 @@ import "github.com/gin-gonic/gin"
 
 // ControllerResponse mirrors the Spring ControllerResponse<T>
 type ControllerResponse[T any] struct {
-	Success bool   `json:"success"`
-	Message string `json:"message"`
-	Data    T      `json:"data"`
-	Status  int    `json:"status"`
+	Success    bool   `json:"success"`
+	Message    string `json:"message"`
+	Data       T      `json:"data"`
+	StatusCode int    `json:"statusCode"`
 }
 
 func Success[T any](message string, data T) ControllerResponse[T] {
 	return ControllerResponse[T]{
-		Success: true,
-		Message: message,
-		Data:    data,
-		Status:  200,
+		Success:    true,
+		Message:    message,
+		Data:       data,
+		StatusCode: 200,
 	}
 }
 
 func Error[T any](message string, data T, status int) ControllerResponse[T] {
 	return ControllerResponse[T]{
-		Success: false,
-		Message: message,
-		Data:    data,
-		Status:  status,
+		Success:    false,
+		Message:    message,
+		Data:       data,
+		StatusCode: status,
 	}
 }
 
@@ -35,22 +35,20 @@ func OK[T any](c *gin.Context, message string, data T) {
 
 func Fail(c *gin.Context, status int, message string) {
 	c.JSON(status, ControllerResponse[any]{
-		Success: false,
-		Message: message,
-		Data:    nil,
-		Status:  status,
+		Success:    false,
+		Message:    message,
+		Data:       nil,
+		StatusCode: status,
 	})
 }
 
 // PageResponse mirrors Spring's PageResponse<T>
 type PageResponse[T any] struct {
-	Content          []T   `json:"content"`
-	TotalElements    int64 `json:"totalElements"`
-	TotalPages       int   `json:"totalPages"`
-	CurrentPage      int   `json:"currentPage"`
-	PageSize         int   `json:"pageSize"`
-	HasNext          bool  `json:"hasNext"`
-	HasPrevious      bool  `json:"hasPrevious"`
+	Content       []T   `json:"content"`
+	TotalElements int64 `json:"totalElements"`
+	TotalPages    int   `json:"totalPages"`
+	PageNumber    int   `json:"pageNumber"`
+	PageSize      int   `json:"pageSize"`
 }
 
 func NewPageResponse[T any](content []T, total int64, page, size int) PageResponse[T] {
@@ -62,9 +60,7 @@ func NewPageResponse[T any](content []T, total int64, page, size int) PageRespon
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}
 }

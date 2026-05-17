@@ -16,8 +16,9 @@ type Favorite struct {
 type Bookmark struct {
 	Base
 
-	Note  string `gorm:"type:text" json:"note"`
-	Label string `gorm:"size:100" json:"label"`
+	Note     string `gorm:"type:text" json:"note"`
+	Label    string `gorm:"size:100" json:"label"`
+	Progress *int   `gorm:"-" json:"progress,omitempty"`
 
 	UserID    uuid.UUID  `gorm:"type:uuid;not null;index" json:"userId"`
 	User      *User      `gorm:"foreignKey:UserID" json:"user,omitempty"`

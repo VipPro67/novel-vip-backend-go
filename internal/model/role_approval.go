@@ -6,14 +6,16 @@ import "github.com/google/uuid"
 type RoleApprovalRequest struct {
 	Base
 
-	RequestedRole ERole  `gorm:"not null" json:"requestedRole"`
-	Reason        string `gorm:"type:text" json:"reason"`
-	Status        string `gorm:"default:'PENDING'" json:"status"` // PENDING, APPROVED, REJECTED
-	AdminNote     string `gorm:"type:text" json:"adminNote"`
+	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"userId"`
+	User   *User     `gorm:"foreignKey:UserID" json:"user,omitempty"`
 
-	UserID    uuid.UUID  `gorm:"type:uuid;not null;index" json:"userId"`
-	User      *User      `gorm:"foreignKey:UserID" json:"user,omitempty"`
-	ReviewedBy *uuid.UUID `gorm:"type:uuid" json:"reviewedBy,omitempty"`
+	RequestedRoleID int   `gorm:"column:role_id;not null" json:"-"`
+	RequestedRole   *Role `gorm:"foreignKey:RequestedRoleID" json:"requestedRole,omitempty"`
+
+	Status          string `gorm:"default:'PENDING'" json:"status"`
+	Reason          string `gorm:"type:text" json:"reason"`
+	ProcessedBy     string `json:"processedBy"`
+	RejectionReason string `gorm:"type:text" json:"rejectionReason"`
 }
 
 // FeatureRequest maps to `feature_requests` table
@@ -22,10 +24,13 @@ type FeatureRequest struct {
 
 	Title       string `gorm:"not null" json:"title"`
 	Description string `gorm:"type:text;not null" json:"description"`
-	Status      string `gorm:"default:'OPEN'" json:"status"` // OPEN, IN_PROGRESS, DONE, CLOSED
-	Priority    string `gorm:"default:'NORMAL'" json:"priority"` // LOW, NORMAL, HIGH
-	VoteCount   int    `gorm:"default:0" json:"voteCount"`
+	Status      string `gorm:"default:'VOTING'" json:"status"`
 
-	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"userId"`
-	User   *User     `gorm:"foreignKey:UserID" json:"user,omitempty"`
+	RequesterID uuid.UUID `gorm:"column:requester_id;type:uuid;not null;index" json:"userId"`
+	Requester   *User     `gorm:"foreignKey:RequesterID" json:"requester,omitempty"`
+
+	VoteCount int `gorm:"default:0" json:"voteCount"`
+
+	// Read-only join for vote checks.
+	Voters []User `gorm:"many2many:feature_request_votes;" json:"-"`
 }

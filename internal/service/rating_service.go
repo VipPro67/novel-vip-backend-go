@@ -96,10 +96,8 @@ func (s *ratingService) GetNovelRatings(novelID uuid.UUID, page, size int) (*dto
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}
 	if s.cache != nil {
 		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
@@ -279,10 +277,8 @@ func (s *ratingService) GetUserRatings(userID uuid.UUID, page, size int) (*dto.R
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}, nil
 }
 

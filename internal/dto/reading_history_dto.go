@@ -37,10 +37,8 @@ type ReadingHistoryPageResult struct {
 	Content       []ReadingHistoryDTO `json:"content"`
 	TotalElements int64               `json:"totalElements"`
 	TotalPages    int                 `json:"totalPages"`
-	CurrentPage   int                 `json:"currentPage"`
+	PageNumber    int                 `json:"pageNumber"`
 	PageSize      int                 `json:"pageSize"`
-	HasNext       bool                `json:"hasNext"`
-	HasPrevious   bool                `json:"hasPrevious"`
 }
 
 // ─── Reader Settings Response DTOs ────────────────────────────────────────────

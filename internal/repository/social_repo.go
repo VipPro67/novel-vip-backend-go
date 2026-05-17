@@ -24,10 +24,10 @@ func (r *CommentRepository) FindByID(id uuid.UUID) (*model.Comment, error) {
 func (r *CommentRepository) FindByNovel(novelID uuid.UUID, offset, limit int) ([]model.Comment, int64, error) {
 	var comments []model.Comment
 	var total int64
-	base := r.db.Model(&model.Comment{}).Where("novel_id = ? AND parent_id IS NULL AND is_deleted = false", novelID)
+	base := r.db.Model(&model.Comment{}).Where("novel_id = ? AND is_deleted = false", novelID)
 	base.Count(&total)
-	err := r.db.Preload("User").Preload("Replies.User").
-		Where("novel_id = ? AND parent_id IS NULL AND is_deleted = false", novelID).
+	err := r.db.Preload("User").
+		Where("novel_id = ? AND is_deleted = false", novelID).
 		Order("created_at DESC").Offset(offset).Limit(limit).Find(&comments).Error
 	return comments, total, err
 }
@@ -35,12 +35,40 @@ func (r *CommentRepository) FindByNovel(novelID uuid.UUID, offset, limit int) ([
 func (r *CommentRepository) FindByChapter(chapterID uuid.UUID, offset, limit int) ([]model.Comment, int64, error) {
 	var comments []model.Comment
 	var total int64
-	base := r.db.Model(&model.Comment{}).Where("chapter_id = ? AND parent_id IS NULL AND is_deleted = false", chapterID)
+	base := r.db.Model(&model.Comment{}).Where("chapter_id = ? AND is_deleted = false", chapterID)
 	base.Count(&total)
-	err := r.db.Preload("User").Preload("Replies.User").
-		Where("chapter_id = ? AND parent_id IS NULL AND is_deleted = false", chapterID).
+	err := r.db.Preload("User").
+		Where("chapter_id = ? AND is_deleted = false", chapterID).
 		Order("created_at DESC").Offset(offset).Limit(limit).Find(&comments).Error
 	return comments, total, err
+}
+
+func (r *CommentRepository) FindByUser(userID uuid.UUID, offset, limit int) ([]model.Comment, int64, error) {
+	var comments []model.Comment
+	var total int64
+	base := r.db.Model(&model.Comment{}).Where("user_id = ? AND is_deleted = false", userID)
+	base.Count(&total)
+	err := r.db.Preload("User").
+		Where("user_id = ? AND is_deleted = false", userID).
+		Order("created_at DESC").Offset(offset).Limit(limit).Find(&comments).Error
+	return comments, total, err
+}
+
+func (r *CommentRepository) FindByParent(parentID uuid.UUID, offset, limit int) ([]model.Comment, int64, error) {
+	var comments []model.Comment
+	var total int64
+	base := r.db.Model(&model.Comment{}).Where("parent_id = ? AND is_deleted = false", parentID)
+	base.Count(&total)
+	err := r.db.Preload("User").
+		Where("parent_id = ? AND is_deleted = false", parentID).
+		Order("created_at ASC").Offset(offset).Limit(limit).Find(&comments).Error
+	return comments, total, err
+}
+
+func (r *CommentRepository) ExistsByID(id uuid.UUID) bool {
+	var count int64
+	r.db.Model(&model.Comment{}).Where("id = ?", id).Count(&count)
+	return count > 0
 }
 
 func (r *CommentRepository) Save(c *model.Comment) error   { return r.db.Save(c).Error }
@@ -203,13 +231,32 @@ func (r *BookmarkRepository) FindByUser(userID uuid.UUID, offset, limit int) ([]
 	return bms, total, err
 }
 
+func (r *BookmarkRepository) FindByNovel(novelID uuid.UUID) ([]model.Bookmark, error) {
+	var bookmarks []model.Bookmark
+	err := r.db.Preload("Novel").Preload("Chapter").Preload("User").
+		Where("novel_id = ?", novelID).Order("updated_at DESC").Find(&bookmarks).Error
+	return bookmarks, err
+}
+
+func (r *BookmarkRepository) FindByUserAndChapter(userID, chapterID uuid.UUID) (*model.Bookmark, error) {
+	var bm model.Bookmark
+	err := r.db.Preload("Novel").Preload("Chapter").Preload("User").
+		Where("user_id = ? AND chapter_id = ?", userID, chapterID).First(&bm).Error
+	return &bm, err
+}
+
 func (r *BookmarkRepository) FindByID(id uuid.UUID) (*model.Bookmark, error) {
 	var bm model.Bookmark
-	return &bm, r.db.First(&bm, "id = ?", id).Error
+	return &bm, r.db.Preload("Novel").Preload("Chapter").Preload("User").First(&bm, "id = ?", id).Error
 }
 
 func (r *BookmarkRepository) Save(bm *model.Bookmark) error   { return r.db.Save(bm).Error }
 func (r *BookmarkRepository) Delete(bm *model.Bookmark) error { return r.db.Delete(bm).Error }
+func (r *BookmarkRepository) ExistsByID(id uuid.UUID) bool {
+	var count int64
+	r.db.Model(&model.Bookmark{}).Where("id = ?", id).Count(&count)
+	return count > 0
+}
 
 // ─── Notification ─────────────────────────────────────────────────────────────
 
@@ -228,11 +275,30 @@ func (r *NotificationRepository) FindByUser(userID uuid.UUID, offset, limit int)
 	return notifs, total, err
 }
 
+func (r *NotificationRepository) FindByUserSince(userID uuid.UUID, since time.Time, limit int) ([]model.Notification, error) {
+	var notifs []model.Notification
+	query := r.db.Where("user_id = ?", userID)
+	if !since.IsZero() {
+		query = query.Where("created_at > ?", since)
+	}
+	err := query.Order("created_at ASC").Limit(limit).Find(&notifs).Error
+	return notifs, err
+}
+
 func (r *NotificationRepository) Save(n *model.Notification) error { return r.db.Save(n).Error }
 
 func (r *NotificationRepository) FindByID(id uuid.UUID) (*model.Notification, error) {
 	var n model.Notification
 	err := r.db.First(&n, "id = ?", id).Error
+	return &n, err
+}
+
+func (r *NotificationRepository) FindLatestByUser(userID uuid.UUID) (*model.Notification, error) {
+	var n model.Notification
+	err := r.db.Where("user_id = ?", userID).Order("created_at DESC").First(&n).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
 	return &n, err
 }
 

@@ -62,26 +62,12 @@ type AuthResult struct {
 }
 
 func (s *AuthService) Login(req dto.LoginRequest) (*AuthResult, error) {
+	ctx := context.Background()
 	email := util.NormalizeEmail(req.Email)
-	var user *model.User
-	if s.cache != nil {
-		var cachedUser model.User
-		if found, err := s.cache.Get(context.Background(), fmt.Sprintf("auth:user:%s", email), &cachedUser); err == nil && found {
-			user = &cachedUser
-		}
-	}
-	if user == nil {
-		var err error
-		user, err = s.userRepo.FindByEmail(email)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, fmt.Errorf("user_not_found")
-			}
-			return nil, err
-		}
-		if s.cache != nil {
-			_ = s.cache.Set(context.Background(), fmt.Sprintf("auth:user:%s", email), user, 10*time.Minute)
-		}
+
+	user, err := s.findUserForLogin(ctx, email)
+	if err != nil {
+		return nil, err
 	}
 
 	if !user.EmailVerified {
@@ -96,7 +82,31 @@ func (s *AuthService) Login(req dto.LoginRequest) (*AuthResult, error) {
 	return s.buildAuthResult(user)
 }
 
-// ─── Register ─────────────────────────────────────────────────────────────────
+func (s *AuthService) findUserForLogin(ctx context.Context, email string) (*model.User, error) {
+	cacheKey := fmt.Sprintf("auth:user:%s", email)
+
+	if s.cache != nil {
+		var user model.User
+		found, err := s.cache.Get(ctx, cacheKey, &user)
+		if err == nil && found {
+			return &user, nil
+		}
+	}
+
+	user, err := s.userRepo.FindByEmail(email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("user_not_found")
+		}
+		return nil, err
+	}
+
+	if s.cache != nil {
+		_ = s.cache.Set(ctx, cacheKey, user, 2*time.Minute)
+	}
+
+	return user, nil
+}
 
 var (
 	usernameRe = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
@@ -282,6 +292,9 @@ func (s *AuthService) LoginWithGoogle(credential string) (*AuthResult, error) {
 // ─── Change Password ──────────────────────────────────────────────────────────
 
 func (s *AuthService) ChangePassword(userID uuid.UUID, req dto.ChangePasswordRequest) error {
+	if !req.PasswordsMatch() {
+		return fmt.Errorf("password_mismatch")
+	}
 	user, err := s.userRepo.FindByID(userID)
 	if err != nil {
 		return fmt.Errorf("user_not_found")

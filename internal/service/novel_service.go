@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -144,35 +145,84 @@ func (s *NovelService) Search(req dto.NovelSearchRequest, page, size int, orderB
 }
 
 func (s *NovelService) GetTopRated(page, size int) (*dto.NovelPageResult, error) {
+	key := fmt.Sprintf("novel:top_rated:%d:%d", page, size)
+	if s.cache != nil {
+		var cached dto.NovelPageResult
+		ok, err := s.cache.Get(context.Background(), key, &cached)
+		if err == nil && ok {
+			return &cached, nil
+		}
+	}
+
 	novels, total, err := s.novelRepo.FindTopRated(page*size, size)
 	if err != nil {
 		return nil, err
 	}
-	return toPageResult(novels, total, page, size), nil
+	result := toPageResult(novels, total, page, size)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), key, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *NovelService) GetMostViewed(page, size int) (*dto.NovelPageResult, error) {
+	key := fmt.Sprintf("novel:most_viewed:%d:%d", page, size)
+	if s.cache != nil {
+		var cached dto.NovelPageResult
+		ok, err := s.cache.Get(context.Background(), key, &cached)
+		if err == nil && ok {
+			return &cached, nil
+		}
+	}
 	novels, total, err := s.novelRepo.FindMostViewed(page*size, size)
 	if err != nil {
 		return nil, err
 	}
-	return toPageResult(novels, total, page, size), nil
+	result := toPageResult(novels, total, page, size)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), key, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *NovelService) GetLatestUpdated(page, size int) (*dto.NovelPageResult, error) {
+	key := fmt.Sprintf("novel:latest_updated:%d:%d", page, size)
+	if s.cache != nil {
+		var cached dto.NovelPageResult
+		ok, err := s.cache.Get(context.Background(), key, &cached)
+		if err == nil && ok {
+			return &cached, nil
+		}
+	}
 	novels, total, err := s.novelRepo.FindLatestUpdated(page*size, size)
 	if err != nil {
 		return nil, err
 	}
-	return toPageResult(novels, total, page, size), nil
+	result := toPageResult(novels, total, page, size)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), key, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *NovelService) GetHot(page, size int) (*dto.NovelPageResult, error) {
+	key := fmt.Sprintf("novel:hot:%d:%d", page, size)
+	if s.cache != nil {
+		var cached dto.NovelPageResult
+		ok, err := s.cache.Get(context.Background(), key, &cached)
+		if err == nil && ok {
+			return &cached, nil
+		}
+	}
 	novels, total, err := s.novelRepo.FindHot(4, page*size, size)
 	if err != nil {
 		return nil, err
 	}
-	return toPageResult(novels, total, page, size), nil
+	result := toPageResult(novels, total, page, size)
+	if s.cache != nil {
+		_ = s.cache.Set(context.Background(), key, result, 10*time.Minute)
+	}
+	return result, nil
 }
 
 func (s *NovelService) Suggest(keyword string, limit int) ([]dto.SearchSuggestion, error) {
@@ -201,6 +251,52 @@ func (s *NovelService) GetHotStats() dto.NovelStatsDTO {
 		PopularAvgRating: 4.8,
 		HotStreakDays:    7,
 	}
+}
+
+func (s *NovelService) GetViewStats(id uuid.UUID) (map[string]int64, error) {
+	novel, err := s.novelRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]int64{
+		"total":   novel.TotalViews,
+		"monthly": novel.MonthlyViews,
+		"daily":   novel.DailyViews,
+	}, nil
+}
+
+func (s *NovelService) ReindexAll() (int, error) {
+	novels, err := s.novelRepo.FindAllSimple()
+	if err != nil {
+		return 0, err
+	}
+	totalChapters := 0
+	for i := range novels {
+		chapters, err := s.chapterRepo.FindAllByNovelID(novels[i].ID)
+		if err != nil {
+			return totalChapters, err
+		}
+		sort.SliceStable(chapters, func(a, b int) bool {
+			if chapters[a].ChapterNumber == chapters[b].ChapterNumber {
+				return chapters[a].CreatedAt.Before(chapters[b].CreatedAt)
+			}
+			return chapters[a].ChapterNumber < chapters[b].ChapterNumber
+		})
+		for idx := range chapters {
+			expected := idx + 1
+			if chapters[idx].ChapterNumber != expected {
+				chapters[idx].ChapterNumber = expected
+				if err := s.chapterRepo.Save(&chapters[idx]); err != nil {
+					return totalChapters, err
+				}
+			}
+			totalChapters++
+		}
+		if err := s.novelRepo.UpdateChapterCount(novels[i].ID, int64(len(chapters))); err != nil {
+			return totalChapters, err
+		}
+	}
+	return totalChapters, nil
 }
 
 func (s *NovelService) GetTopRatedStats() dto.NovelStatsDTO {
@@ -435,10 +531,8 @@ func toPageResult(novels []model.Novel, total int64, page, size int) *dto.NovelP
 		Content:       dtos,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}
 }
 
@@ -466,6 +560,7 @@ func mapNovel(n *model.Novel) dto.NovelDTO {
 			Size: n.CoverImage.Size,
 		}
 		d.CoverImage = fm
+		d.ImageURL = n.CoverImage.FileURL
 	}
 	if n.Owner != nil {
 		d.Owner = &dto.UserSummaryDTO{
@@ -474,13 +569,13 @@ func mapNovel(n *model.Novel) dto.NovelDTO {
 		}
 	}
 	for _, c := range n.Categories {
-		d.Categories = append(d.Categories, dto.CategoryDTO{ID: c.ID, Name: c.Name, Slug: c.Slug})
+		d.Categories = append(d.Categories, dto.CategoryDTO{ID: c.ID, Name: c.Name, Description: c.Description})
 	}
 	for _, g := range n.Genres {
-		d.Genres = append(d.Genres, dto.GenreDTO{ID: g.ID, Name: g.Name, Slug: g.Slug})
+		d.Genres = append(d.Genres, dto.GenreDTO{ID: g.ID, Name: g.Name, Description: g.Description})
 	}
 	for _, t := range n.Tags {
-		d.Tags = append(d.Tags, dto.TagDTO{ID: t.ID, Name: t.Name, Slug: t.Slug})
+		d.Tags = append(d.Tags, dto.TagDTO{ID: t.ID, Name: t.Name, Description: t.Description})
 	}
 	return d
 }

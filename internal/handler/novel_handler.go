@@ -16,10 +16,11 @@ import (
 type NovelHandler struct {
 	svc        *service.NovelService
 	chapterSvc *service.ChapterService
+	commentSvc service.CommentService
 }
 
-func NewNovelHandler(svc *service.NovelService, chapterSvc *service.ChapterService) *NovelHandler {
-	return &NovelHandler{svc: svc, chapterSvc: chapterSvc}
+func NewNovelHandler(svc *service.NovelService, chapterSvc *service.ChapterService, commentSvc service.CommentService) *NovelHandler {
+	return &NovelHandler{svc: svc, chapterSvc: chapterSvc, commentSvc: commentSvc}
 }
 
 // GET /api/novels
@@ -356,6 +357,47 @@ func (h *NovelHandler) GetChapters(c *gin.Context) {
 		return
 	}
 	resp.OK(c, "Chapters retrieved successfully", result)
+}
+
+// GET /api/novels/:id/views
+func (h *NovelHandler) GetViewStats(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		resp.Fail(c, http.StatusBadRequest, "Invalid novel ID")
+		return
+	}
+	data, err := h.svc.GetViewStats(id)
+	if err != nil {
+		resp.Fail(c, http.StatusNotFound, "Novel not found")
+		return
+	}
+	resp.OK(c, "Novel view stats retrieved successfully", data)
+}
+
+// GET /api/novels/:novelId/comments
+func (h *NovelHandler) GetComments(c *gin.Context) {
+	novelID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		resp.Fail(c, http.StatusBadRequest, "Invalid novel ID")
+		return
+	}
+	page, size, _, _ := pagingParams(c)
+	data, err := h.commentSvc.GetNovelComments(novelID, page, size)
+	if err != nil {
+		resp.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	resp.OK(c, "Comments retrieved successfully", data)
+}
+
+// POST /api/novels/reindex
+func (h *NovelHandler) ReindexAll(c *gin.Context) {
+	count, err := h.svc.ReindexAll()
+	if err != nil {
+		resp.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resp.OK(c, "Novels reindexed successfully", gin.H{"chaptersReindexed": count})
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────────

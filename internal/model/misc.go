@@ -13,33 +13,40 @@ const (
 	SyncStatusSyncing SyncStatus = "SYNCING"
 	SyncStatusSuccess SyncStatus = "SUCCESS"
 	SyncStatusFailed  SyncStatus = "FAILED"
+	SyncStatusIdle    SyncStatus = "IDLE"
 )
 
 // NovelSource maps to `novel_sources` table (for crawler/sync)
 type NovelSource struct {
 	Base
 
-	SourceURL    string     `gorm:"not null" json:"sourceUrl"`
-	SourceName   string     `json:"sourceName"`
-	LastSyncedAt *time.Time `json:"lastSyncedAt,omitempty"`
-	SyncStatus   SyncStatus `gorm:"default:'PENDING'" json:"syncStatus"`
-	AutoSync     bool       `gorm:"default:false" json:"autoSync"`
-	SyncInterval int        `gorm:"default:24" json:"syncInterval"` // hours
-
 	NovelID uuid.UUID `gorm:"type:uuid;not null;index" json:"novelId"`
-	Novel   *Novel    `gorm:"foreignKey:NovelID" json:"-"`
+	Novel   *Novel    `gorm:"foreignKey:NovelID" json:"novel,omitempty"`
+
+	SourceURL string `gorm:"not null" json:"sourceUrl"`
+	SourceID  string `json:"sourceId"`
+
+	SourcePlatform string `json:"sourcePlatform"`
+	Enabled        bool   `gorm:"default:true" json:"enabled"`
+
+	LastSyncedChapter *int       `json:"lastSyncedChapter,omitempty"`
+	LastSyncTime      *time.Time `json:"lastSyncTime,omitempty"`
+	SyncStatus        SyncStatus `gorm:"default:'IDLE'" json:"syncStatus"`
+	NextSyncTime      *time.Time `json:"nextSyncTime,omitempty"`
+
+	SyncIntervalMinutes int    `gorm:"default:60" json:"syncIntervalMinutes"`
+	ErrorMessage        string `json:"errorMessage"`
+	ConsecutiveFailures int    `gorm:"default:0" json:"consecutiveFailures"`
 }
 
 // VideoSeries maps to `video_series` table
 type VideoSeries struct {
 	Base
 
-	Title        string `gorm:"not null" json:"title"`
-	Description  string `gorm:"type:text" json:"description"`
-	ThumbnailURL string `json:"thumbnailUrl"`
-	Order        int    `gorm:"default:0" json:"order"`
+	Title       string `gorm:"not null" json:"title"`
+	Description string `gorm:"type:text" json:"description"`
 
-	Videos []Video `gorm:"foreignKey:SeriesID" json:"videos,omitempty"`
+	Videos []Video `gorm:"foreignKey:VideoSeriesID" json:"videos,omitempty"`
 	Novels []Novel `gorm:"many2many:novel_video_series;" json:"-"`
 }
 
@@ -47,27 +54,31 @@ type VideoSeries struct {
 type Video struct {
 	Base
 
-	Title    string `gorm:"not null" json:"title"`
-	VideoURL string `gorm:"not null" json:"videoUrl"`
-	Duration int    `gorm:"default:0" json:"duration"` // seconds
-	Order    int    `gorm:"default:0" json:"order"`
+	Title       string `gorm:"not null" json:"title"`
+	Description string `gorm:"type:text" json:"description"`
+	VideoURL    string `gorm:"not null" json:"videoUrl"`
+	Platform    string `gorm:"not null" json:"platform"`
+	EmbedURL    string `gorm:"not null" json:"embedUrl"`
+	ExternalID  string `json:"externalId"`
 
-	SeriesID uuid.UUID    `gorm:"type:uuid;not null;index" json:"seriesId"`
-	Series   *VideoSeries `gorm:"foreignKey:SeriesID" json:"-"`
+	VideoSeriesID *uuid.UUID   `gorm:"column:video_series_id;type:uuid;index" json:"videoSeriesId,omitempty"`
+	VideoSeries   *VideoSeries `gorm:"foreignKey:VideoSeriesID" json:"-"`
 }
 
 // ViewStat maps to `view_stats` table
 type ViewStat struct {
 	Base
 
-	Date     time.Time `gorm:"not null;index" json:"date"`
-	Count    int64     `gorm:"default:0" json:"count"`
-	ViewType string    `gorm:"default:'daily'" json:"viewType"` // daily, monthly
+	NovelID uuid.UUID `gorm:"type:uuid;not null;index" json:"novelId"`
+	Novel   *Novel    `gorm:"foreignKey:NovelID" json:"-"`
 
-	NovelID   uuid.UUID  `gorm:"type:uuid;not null;index" json:"novelId"`
-	Novel     *Novel     `gorm:"foreignKey:NovelID" json:"-"`
 	ChapterID *uuid.UUID `gorm:"type:uuid;index" json:"chapterId,omitempty"`
 	Chapter   *Chapter   `gorm:"foreignKey:ChapterID" json:"-"`
+
+	UserID *uuid.UUID `gorm:"type:uuid;index" json:"userId,omitempty"`
+	User   *User      `gorm:"foreignKey:UserID" json:"-"`
+
+	ViewDate time.Time `gorm:"column:view_date;not null;index" json:"viewDate"`
 }
 
 type SystemJobStatus string
@@ -93,15 +104,16 @@ const (
 	EpubImportTypeAppendChapters EpubImportType = "APPEND_CHAPTERS"
 )
 
-// SystemJob maps to `system_jobs` table
+// SystemJob maps to `epub_import_jobs` so Go jobs stay compatible with the
+// existing Java workers and job history.
 type SystemJob struct {
 	Base
 
-	Type       SystemJobType   `gorm:"not null" json:"type"`
+	Type       SystemJobType   `gorm:"column:job_type;not null" json:"type"`
 	Status     SystemJobStatus `gorm:"not null;default:'QUEUED'" json:"status"`
 	ImportType *EpubImportType `gorm:"type:varchar(50)" json:"importType,omitempty"`
 
-	ImportFileID *uuid.UUID    `gorm:"type:uuid;index" json:"importFileId,omitempty"`
+	ImportFileID *uuid.UUID    `gorm:"column:file_metadata_id;type:uuid;index" json:"importFileId,omitempty"`
 	ImportFile   *FileMetadata `gorm:"foreignKey:ImportFileID" json:"importFile,omitempty"`
 
 	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"userId"`
@@ -112,7 +124,7 @@ type SystemJob struct {
 	RequestedStatus string `gorm:"type:varchar(50)" json:"requestedStatus,omitempty"`
 
 	ChapterID     *uuid.UUID `gorm:"type:uuid;index" json:"chapterId,omitempty"`
-	ChapterNumber *int       `json:"chapterNumber,omitempty"`
+	ChapterNumber *int       `gorm:"column:chapter_number" json:"chapterNumber,omitempty"`
 
 	StatusMessage string `gorm:"type:text" json:"statusMessage,omitempty"`
 
@@ -123,4 +135,8 @@ type SystemJob struct {
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 
 	OriginalFileName string `gorm:"type:varchar(255)" json:"originalFileName,omitempty"`
+}
+
+func (SystemJob) TableName() string {
+	return "epub_import_jobs"
 }

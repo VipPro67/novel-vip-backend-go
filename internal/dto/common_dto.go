@@ -42,10 +42,8 @@ type UserPageResult struct {
 	Content       []UserDTO `json:"content"`
 	TotalElements int64     `json:"totalElements"`
 	TotalPages    int       `json:"totalPages"`
-	CurrentPage   int       `json:"currentPage"`
+	PageNumber    int       `json:"pageNumber"`
 	PageSize      int       `json:"pageSize"`
-	HasNext       bool      `json:"hasNext"`
-	HasPrevious   bool      `json:"hasPrevious"`
 }
 
 // ─── Comment DTOs ─────────────────────────────────────────────────────────────
@@ -58,16 +56,25 @@ type CommentCreateRequest struct {
 }
 
 type CommentDTO struct {
-	ID        uuid.UUID       `json:"id"`
-	Content   string          `json:"content"`
-	IsEdited  bool            `json:"isEdited"`
-	LikeCount int             `json:"likeCount"`
-	User      *UserSummaryDTO `json:"user,omitempty"`
-	NovelID   *uuid.UUID      `json:"novelId,omitempty"`
-	ChapterID *uuid.UUID      `json:"chapterId,omitempty"`
-	ParentID  *uuid.UUID      `json:"parentId,omitempty"`
-	Replies   []CommentDTO    `json:"replies,omitempty"`
-	CreatedAt time.Time       `json:"createdAt"`
+	ID        uuid.UUID    `json:"id"`
+	IsActive  *bool        `json:"isActive,omitempty"`
+	IsDeleted *bool        `json:"isDeleted,omitempty"`
+	CreatedBy *uuid.UUID   `json:"createdBy,omitempty"`
+	UpdatedBy *uuid.UUID   `json:"updatedBy,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+	Content   string       `json:"content"`
+	UserID    uuid.UUID    `json:"userId"`
+	Username  string       `json:"username"`
+	NovelID   *uuid.UUID   `json:"novelId,omitempty"`
+	ChapterID *uuid.UUID   `json:"chapterId,omitempty"`
+	ParentID  *uuid.UUID   `json:"parentId,omitempty"`
+	Replies   []CommentDTO `json:"replies,omitempty"`
+	Edited    bool         `json:"edited,omitempty"`
+}
+
+type CommentUpdateRequest struct {
+	Content string `json:"content" binding:"required"`
 }
 
 // ─── Rating DTOs ──────────────────────────────────────────────────────────────
@@ -97,10 +104,8 @@ type RatingPageResult struct {
 	Content       []RatingDTO `json:"content"`
 	TotalElements int64       `json:"totalElements"`
 	TotalPages    int         `json:"totalPages"`
-	CurrentPage   int         `json:"currentPage"`
+	PageNumber    int         `json:"pageNumber"`
 	PageSize      int         `json:"pageSize"`
-	HasNext       bool        `json:"hasNext"`
-	HasPrevious   bool        `json:"hasPrevious"`
 }
 
 type RatingUpdateRequest struct {
@@ -125,38 +130,78 @@ type RatingSummaryDTO struct {
 // ─── Review DTOs ──────────────────────────────────────────────────────────────
 
 type ReviewCreateRequest struct {
-	Title   string `json:"title" binding:"required"`
-	Content string `json:"content" binding:"required"`
-	Score   int    `json:"score" binding:"required,min=1,max=5"`
+	NovelID uuid.UUID `json:"novelId" binding:"required"`
+	Title   string    `json:"title" binding:"required"`
+	Content string    `json:"content" binding:"required"`
+	Rating  int       `json:"rating" binding:"required,min=1,max=5"`
 }
 
 type ReviewDTO struct {
-	ID        uuid.UUID       `json:"id"`
-	Title     string          `json:"title"`
-	Content   string          `json:"content"`
-	Score     int             `json:"score"`
-	Helpful   int             `json:"helpful"`
-	User      *UserSummaryDTO `json:"user,omitempty"`
-	NovelID   uuid.UUID       `json:"novelId"`
-	CreatedAt time.Time       `json:"createdAt"`
+	ID               uuid.UUID `json:"id"`
+	IsActive         bool      `json:"isActive"`
+	IsDeleted        bool      `json:"isDeleted"`
+	CreatedBy        uuid.UUID `json:"createdBy"`
+	UpdatedBy        uuid.UUID `json:"updatedBy"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+	NovelID          uuid.UUID `json:"novelId"`
+	NovelTitle       string    `json:"novelTitle"`
+	UserID           uuid.UUID `json:"userId"`
+	Username         string    `json:"username"`
+	UserAvatar       string    `json:"userAvatar"`
+	Title            string    `json:"title"`
+	Content          string    `json:"content"`
+	Rating           int       `json:"rating"`
+	VerifiedPurchase bool      `json:"isVerifiedPurchase"`
+	HelpfulVotes     int       `json:"helpfulVotes"`
+	UnhelpfulVotes   int       `json:"unhelpfulVotes"`
+	Edited           bool      `json:"isEdited"`
+}
+
+type ReviewUpdateDTO struct {
+	Title   string `json:"title" binding:"required"`
+	Content string `json:"content" binding:"required"`
+	Rating  int    `json:"rating" binding:"required,min=1,max=5"`
+}
+
+type ReviewSummaryDTO struct {
+	AverageRating      float64       `json:"averageRating"`
+	TotalReviews       int64         `json:"totalReviews"`
+	RatingDistribution map[int]int64 `json:"ratingDistribution"`
+	VerifiedPurchases  int64         `json:"verifiedPurchases"`
+	LatestReview       *ReviewDTO    `json:"latestReview,omitempty"`
+	MostHelpfulReview  *ReviewDTO    `json:"mostHelpfulReview,omitempty"`
 }
 
 // ─── Bookmark DTOs ────────────────────────────────────────────────────────────
 
 type BookmarkCreateRequest struct {
-	NovelID   uuid.UUID  `json:"novelId" binding:"required"`
-	ChapterID *uuid.UUID `json:"chapterId"`
-	Note      string     `json:"note"`
-	Label     string     `json:"label"`
+	ChapterID uuid.UUID `json:"chapterId" binding:"required"`
+	NovelID   uuid.UUID `json:"novelId" binding:"required"`
+	Note      string    `json:"note"`
+	Progress  *int      `json:"progress,omitempty"`
 }
 
 type BookmarkDTO struct {
-	ID        uuid.UUID  `json:"id"`
-	NovelID   uuid.UUID  `json:"novelId"`
-	ChapterID *uuid.UUID `json:"chapterId,omitempty"`
-	Note      string     `json:"note"`
-	Label     string     `json:"label"`
-	CreatedAt time.Time  `json:"createdAt"`
+	ID           uuid.UUID  `json:"id"`
+	IsActive     *bool      `json:"isActive,omitempty"`
+	IsDeleted    *bool      `json:"isDeleted,omitempty"`
+	CreatedBy    *uuid.UUID `json:"createdBy,omitempty"`
+	UpdatedBy    *uuid.UUID `json:"updatedBy,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
+	UserID       uuid.UUID  `json:"userId"`
+	ChapterID    uuid.UUID  `json:"chapterId"`
+	NovelID      uuid.UUID  `json:"novelId"`
+	ChapterTitle string     `json:"chapterTitle"`
+	NovelTitle   string     `json:"novelTitle"`
+	Note         string     `json:"note"`
+	Progress     int        `json:"progress"`
+}
+
+type BookmarkUpdateRequest struct {
+	Note     string `json:"note"`
+	Progress *int   `json:"progress,omitempty"`
 }
 
 // ─── Notification DTOs ────────────────────────────────────────────────────────
@@ -189,10 +234,8 @@ type NotificationPageResult struct {
 	Content       []NotificationDTO `json:"content"`
 	TotalElements int64             `json:"totalElements"`
 	TotalPages    int               `json:"totalPages"`
-	CurrentPage   int               `json:"currentPage"`
+	PageNumber    int               `json:"pageNumber"`
 	PageSize      int               `json:"pageSize"`
-	HasNext       bool              `json:"hasNext"`
-	HasPrevious   bool              `json:"hasPrevious"`
 }
 
 // ─── System Job DTO ───────────────────────────────────────────────────────────

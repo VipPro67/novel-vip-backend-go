@@ -42,9 +42,12 @@ type ChapterDTO struct {
 	Title         string    `json:"title"`
 	NovelID       uuid.UUID `json:"novelId"`
 	NovelTitle    string    `json:"novelTitle,omitempty"`
+	Views         int       `json:"views"`
 	JsonUrl       *string   `json:"jsonUrl"`
 	AudioUrl      *string   `json:"audioUrl"`
 	Price         int       `json:"price"`
+	IsLocked      bool      `json:"isLocked"`
+	IsUnlocked    bool      `json:"isUnlocked"`
 }
 
 type ChapterDetailDTO struct {
@@ -66,9 +69,6 @@ type ChapterPageResult struct {
 	Content       []ChapterDTO `json:"content"`
 	TotalElements int64        `json:"totalElements"`
 	TotalPages    int          `json:"totalPages"`
-	CurrentPage   int          `json:"currentPage"`
+	PageNumber    int          `json:"pageNumber"`
 	PageSize      int          `json:"pageSize"`
-	HasNext       bool         `json:"hasNext"`
-	HasPrevious   bool         `json:"hasPrevious"`
 }
-

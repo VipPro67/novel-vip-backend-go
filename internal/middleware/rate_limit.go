@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	rateLimitRequests = 100             // requests per window
+	rateLimitRequests = 100              // requests per window
 	rateLimitWindow   = 60 * time.Second // window duration
 )
 
@@ -41,9 +41,9 @@ func RateLimit(rdb *redis.Client) gin.HandlerFunc {
 
 		if count > rateLimitRequests {
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"success": false,
-				"message": "Too many requests, please slow down",
-				"status":  429,
+				"success":    false,
+				"message":    "Too many requests, please slow down",
+				"statusCode": 429,
 			})
 			return
 		}

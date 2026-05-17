@@ -2,8 +2,11 @@ package config
 
 import (
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -131,7 +134,7 @@ func Load() *Config {
 			EmailVerificationHours: emailVerifHours,
 		},
 		RabbitMQ: RabbitMQConfig{
-			URL: getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/"),
+			URL: buildRabbitMQURL(),
 		},
 		SMTP: SMTPConfig{
 			Host:     getEnv("SMTP_HOST", "smtp.gmail.com"),
@@ -174,4 +177,31 @@ func getEnv(key, fallback string) string {
 		return val
 	}
 	return fallback
+}
+
+func buildRabbitMQURL() string {
+	if raw := getEnv("RABBITMQ_URL", ""); raw != "" {
+		return raw
+	}
+
+	host := getEnv("SPRING_WEBSOCKET_RELAY_HOST", "localhost")
+	port := getEnv("SPRING_WEBSOCKET_RELAY_PORT", "5672")
+	username := getEnv("SPRING_WEBSOCKET_RELAY_USERNAME", "guest")
+	password := getEnv("SPRING_WEBSOCKET_RELAY_PASSWORD", "guest")
+	vhost := strings.TrimPrefix(getEnv("SPRING_WEBSOCKET_RELAY_VHOST", "/"), "/")
+	useSSL, _ := strconv.ParseBool(getEnv("SPRING_WEBSOCKET_RELAY_SSL", "false"))
+
+	scheme := "amqp"
+	if useSSL {
+		scheme = "amqps"
+	}
+
+	u := &url.URL{
+		Scheme: scheme,
+		Host:   net.JoinHostPort(host, port),
+		Path:   "/" + vhost,
+		User:   url.UserPassword(username, password),
+	}
+
+	return u.String()
 }

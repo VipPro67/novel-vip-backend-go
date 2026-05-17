@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/vippro67/novel-vip-backend-go/internal/cache"
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
+	"github.com/vippro67/novel-vip-backend-go/internal/messaging"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
 	"github.com/vippro67/novel-vip-backend-go/internal/storage"
@@ -22,6 +23,7 @@ type ChapterService struct {
 	chapterUnlockRepo *repository.ChapterUnlockRepository
 	userRepo          *repository.UserRepository
 	systemJobRepo     *repository.SystemJobRepository
+	chapterAudioPub   messaging.ChapterAudioPublisher
 	store             storage.Provider
 	cache             cache.Cache
 }
@@ -33,6 +35,7 @@ func NewChapterService(
 	chapterUnlockRepo *repository.ChapterUnlockRepository,
 	userRepo *repository.UserRepository,
 	systemJobRepo *repository.SystemJobRepository,
+	chapterAudioPub messaging.ChapterAudioPublisher,
 	store storage.Provider,
 	cacheClient cache.Cache,
 ) *ChapterService {
@@ -43,6 +46,7 @@ func NewChapterService(
 		chapterUnlockRepo: chapterUnlockRepo,
 		userRepo:          userRepo,
 		systemJobRepo:     systemJobRepo,
+		chapterAudioPub:   chapterAudioPub,
 		store:             store,
 		cache:             cacheClient,
 	}
@@ -70,6 +74,22 @@ func (s *ChapterService) GetByID(id uuid.UUID) (*dto.ChapterDTO, error) {
 	return &d, nil
 }
 
+func (s *ChapterService) GetDetailByID(id uuid.UUID) (*dto.ChapterDetailDTO, error) {
+	c, err := s.chapterRepo.FindByID(id)
+	if err != nil {
+		return nil, err
+	}
+
+	detail := s.mapChapterDetail(c, false)
+	if c.JsonFile != nil {
+		content, err := s.loadChapterContent(c.JsonFile)
+		if err == nil {
+			detail.Content = content
+		}
+	}
+	return &detail, nil
+}
+
 func (s *ChapterService) GetByNovelID(novelID uuid.UUID, page, size int, sortBy, sortDir string) (*dto.ChapterPageResult, error) {
 	if size <= 0 {
 		size = 50
@@ -91,10 +111,8 @@ func (s *ChapterService) GetByNovelID(novelID uuid.UUID, page, size int, sortBy,
 		Content:       dtos,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}, nil
 }
 
@@ -107,14 +125,6 @@ func (s *ChapterService) GetByNovelSlugAndNumber(slug string, num int) (*dto.Cha
 }
 
 func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.ChapterDetailDTO, error) {
-	cacheKey := fmt.Sprintf("chapter:novel:%s:number:%d", novelID.String(), num)
-	if s.cache != nil {
-		var cached dto.ChapterDetailDTO
-		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
-			return &cached, nil
-		}
-	}
-
 	c, err := s.chapterRepo.FindByNovelAndNumber(novelID, num)
 	if err != nil {
 		return nil, err
@@ -128,9 +138,6 @@ func (s *ChapterService) GetByNovelAndNumber(novelID uuid.UUID, num int) (*dto.C
 		if err == nil {
 			d.Content = content
 		}
-	}
-	if s.cache != nil {
-		_ = s.cache.Set(context.Background(), cacheKey, d, 10*time.Minute)
 	}
 	return &d, nil
 }
@@ -152,10 +159,8 @@ func (s *ChapterService) GetByNovel(novelID uuid.UUID, page, size int, orderBy, 
 		Content:       dtos,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}, nil
 }
 
@@ -349,17 +354,51 @@ func (s *ChapterService) EnqueueChapterAudio(chapterID, userID uuid.UUID) (bool,
 		return false, nil // already exists
 	}
 
+	var novelSlug string
+	if novel, err := s.novelRepo.FindByID(c.NovelID); err == nil {
+		novelSlug = novel.Slug
+	}
+
 	job := &model.SystemJob{
 		Type:          model.SystemJobTypeChapterAudio,
 		Status:        model.SystemJobStatusQueued,
 		UserID:        userID,
 		NovelID:       &c.NovelID,
+		Slug:          novelSlug,
 		ChapterID:     &c.ID,
 		ChapterNumber: &c.ChapterNumber,
 		StatusMessage: "Queued chapter audio generation",
 	}
-	// Here you would publish to message queue
-	return true, s.systemJobRepo.Save(job)
+	if err := s.systemJobRepo.Save(job); err != nil {
+		return false, err
+	}
+
+	message := messaging.ChapterAudioMessage{
+		ChapterID:     c.ID,
+		JobID:         job.ID,
+		NovelID:       &c.NovelID,
+		NovelSlug:     novelSlug,
+		ChapterNumber: &c.ChapterNumber,
+		UserID:        userID,
+	}
+	if s.chapterAudioPub == nil {
+		now := time.Now()
+		job.Status = model.SystemJobStatusFailed
+		job.CompletedAt = &now
+		job.StatusMessage = "Chapter audio publisher is not configured"
+		_ = s.systemJobRepo.Save(job)
+		return false, fmt.Errorf("chapter audio publisher is not configured")
+	}
+	if err := s.chapterAudioPub.PublishChapterAudio(context.Background(), message); err != nil {
+		now := time.Now()
+		job.Status = model.SystemJobStatusFailed
+		job.CompletedAt = &now
+		job.StatusMessage = fmt.Sprintf("Failed to publish chapter audio job: %v", err)
+		_ = s.systemJobRepo.Save(job)
+		return false, err
+	}
+
+	return true, nil
 }
 
 func (s *ChapterService) GetChapterJsonMetadata(id uuid.UUID) (*dto.FileMetadataDTO, error) {
@@ -488,12 +527,15 @@ func (s *ChapterService) loadChapterContent(fm *model.FileMetadata) (string, err
 func (s *ChapterService) mapChapter(c *model.Chapter) dto.ChapterDTO {
 	d := dto.ChapterDTO{
 		ID:            c.ID,
+		IsActive:      c.IsActive,
+		IsDeleted:     c.IsDeleted,
 		ChapterNumber: c.ChapterNumber,
 		Title:         c.Title,
 		Price:         c.Price,
 		NovelID:       c.NovelID,
 		CreatedAt:     c.CreatedAt,
 		UpdatedAt:     c.UpdatedAt,
+		IsLocked:      c.Price > 0,
 	}
 
 	if c.Novel != nil {
@@ -523,6 +565,8 @@ func (s *ChapterService) mapChapterDetail(c *model.Chapter, isUnlocked bool) dto
 		IsLocked:   c.Price > 0 && !isUnlocked,
 		IsUnlocked: isUnlocked,
 	}
+	d.ChapterDTO.IsLocked = d.IsLocked
+	d.ChapterDTO.IsUnlocked = isUnlocked
 	return d
 }
 

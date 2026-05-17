@@ -26,7 +26,7 @@ func (h *ChapterHandler) GetByID(c *gin.Context) {
 		resp.Fail(c, http.StatusBadRequest, "Invalid chapter ID")
 		return
 	}
-	chapter, err := h.svc.GetByID(id)
+	chapter, err := h.svc.GetDetailByID(id)
 	if err != nil {
 		resp.Fail(c, http.StatusNotFound, "Chapter not found")
 		return
@@ -55,14 +55,14 @@ func (h *ChapterHandler) GetByNovelID(c *gin.Context) {
 	resp.OK(c, "Chapters retrieved successfully", result)
 }
 
-// GET /api/chapters/novel/:novelId/number/:number
+// GET /api/chapters/novel/:novelId/chapter/:chapterNumber
 func (h *ChapterHandler) GetByNumber(c *gin.Context) {
 	novelID, err := uuid.Parse(c.Param("novelId"))
 	if err != nil {
 		resp.Fail(c, http.StatusBadRequest, "Invalid novel ID")
 		return
 	}
-	num, err := strconv.Atoi(c.Param("number"))
+	num, err := strconv.Atoi(c.Param("chapterNumber"))
 	if err != nil {
 		resp.Fail(c, http.StatusBadRequest, "Invalid chapter number")
 		return
@@ -175,6 +175,12 @@ func (h *ChapterHandler) CreateChapterAudio(c *gin.Context) {
 	userIDRaw, _ := c.Get("userID")
 	userID, _ := userIDRaw.(uuid.UUID)
 
+	chapter, err := h.svc.GetDetailByID(id)
+	if err != nil {
+		resp.Fail(c, http.StatusNotFound, "Chapter not found")
+		return
+	}
+
 	queued, err := h.svc.EnqueueChapterAudio(id, userID)
 	if err != nil {
 		resp.Fail(c, http.StatusInternalServerError, err.Error())
@@ -184,7 +190,7 @@ func (h *ChapterHandler) CreateChapterAudio(c *gin.Context) {
 	if !queued {
 		msg = "Chapter audio already available"
 	}
-	resp.OK[any](c, msg, nil)
+	resp.OK(c, msg, chapter)
 }
 
 // POST /api/chapters/novel/:novelId/chapter/:chapterNumber/unlock

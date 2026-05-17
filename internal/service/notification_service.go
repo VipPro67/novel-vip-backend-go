@@ -17,6 +17,8 @@ import (
 type NotificationService interface {
 	CreateNotification(req dto.CreateNotificationDTO) (*dto.NotificationDTO, error)
 	GetUserNotifications(userID uuid.UUID, page, size int) (*dto.NotificationPageResult, error)
+	GetNotificationsSince(userID uuid.UUID, since time.Time, limit int) ([]dto.NotificationDTO, error)
+	GetLatestNotificationCursor(userID uuid.UUID) (time.Time, error)
 	MarkAsRead(id uuid.UUID, userID uuid.UUID) (*dto.NotificationDTO, error)
 	MarkAllAsRead(userID uuid.UUID) error
 	GetUnreadCount(userID uuid.UUID) int64
@@ -85,14 +87,6 @@ func (s *notificationService) CreateNotification(req dto.CreateNotificationDTO) 
 }
 
 func (s *notificationService) GetUserNotifications(userID uuid.UUID, page, size int) (*dto.NotificationPageResult, error) {
-	cacheKey := fmt.Sprintf("notifications:user:%s:page:%d:size:%d", userID.String(), page, size)
-	if s.cache != nil {
-		var cached dto.NotificationPageResult
-		if found, err := s.cache.Get(context.Background(), cacheKey, &cached); err == nil && found {
-			return &cached, nil
-		}
-	}
-
 	offset := page * size
 	notifs, total, err := s.repo.FindByUser(userID, offset, size)
 	if err != nil {
@@ -109,15 +103,33 @@ func (s *notificationService) GetUserNotifications(userID uuid.UUID, page, size 
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
-	}
-	if s.cache != nil {
-		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
 	}
 	return result, nil
+}
+
+func (s *notificationService) GetNotificationsSince(userID uuid.UUID, since time.Time, limit int) ([]dto.NotificationDTO, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	notifs, err := s.repo.FindByUserSince(userID, since, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]dto.NotificationDTO, 0, len(notifs))
+	for _, n := range notifs {
+		out = append(out, mapNotification(&n))
+	}
+	return out, nil
+}
+
+func (s *notificationService) GetLatestNotificationCursor(userID uuid.UUID) (time.Time, error) {
+	latest, err := s.repo.FindLatestByUser(userID)
+	if err != nil || latest == nil {
+		return time.Time{}, err
+	}
+	return latest.CreatedAt, nil
 }
 
 func (s *notificationService) MarkAsRead(id uuid.UUID, userID uuid.UUID) (*dto.NotificationDTO, error) {

@@ -31,9 +31,9 @@ func JWTAuth() gin.HandlerFunc {
 		if err != nil {
 			clearTokenCookies(c) // Clear cookies on invalid token
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"success": false,
-				"message": "Invalid or expired token",
-				"status":  401,
+				"success":    false,
+				"message":    "Invalid or expired token",
+				"statusCode": 401,
 			})
 			return
 		}
@@ -66,9 +66,9 @@ func RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, exists := c.Get(ContextUserID); !exists {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"success": false,
-				"message": "Authentication required",
-				"status":  401,
+				"success":    false,
+				"message":    "Authentication required",
+				"statusCode": 401,
 			})
 			return
 		}
@@ -83,9 +83,9 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 		userRolesRaw, exists := c.Get(ContextRoles)
 		if !exists {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-				"success": false,
-				"message": "Access denied",
-				"status":  403,
+				"success":    false,
+				"message":    "Access denied",
+				"statusCode": 403,
 			})
 			return
 		}
@@ -101,9 +101,9 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 		}
 
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-			"success": false,
-			"message": "Insufficient permissions",
-			"status":  403,
+			"success":    false,
+			"message":    "Insufficient permissions",
+			"statusCode": 403,
 		})
 	}
 }

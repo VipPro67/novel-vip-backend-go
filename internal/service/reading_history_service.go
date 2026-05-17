@@ -69,10 +69,8 @@ func (s *ReadingHistoryService) GetUserReadingHistory(userID uuid.UUID, page, si
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}
 	if s.cache != nil {
 		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
@@ -111,10 +109,8 @@ func (s *ReadingHistoryService) GetNovelReadingHistory(userID, novelID uuid.UUID
 		Content:       content,
 		TotalElements: int64(len(userHistories)),
 		TotalPages:    1,
-		CurrentPage:   0,
+		PageNumber:    0,
 		PageSize:      size,
-		HasNext:       false,
-		HasPrevious:   false,
 	}, nil
 }
 

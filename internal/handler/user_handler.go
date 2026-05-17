@@ -89,7 +89,14 @@ func (h *UserHandler) ChangePassword(c *gin.Context) {
 	}
 
 	if err := (*h.authSvc).ChangePassword(userID, req); err != nil {
-		resp.Fail(c, http.StatusBadRequest, err.Error())
+		switch err.Error() {
+		case "invalid_old_password":
+			resp.Fail(c, http.StatusBadRequest, "Old password is incorrect")
+		case "password_mismatch":
+			resp.Fail(c, http.StatusBadRequest, "New password and confirm password do not match")
+		default:
+			resp.Fail(c, http.StatusBadRequest, err.Error())
+		}
 		return
 	}
 	resp.OK[any](c, "Password changed successfully", nil)

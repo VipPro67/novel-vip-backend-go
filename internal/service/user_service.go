@@ -75,10 +75,8 @@ func (s *userService) GetAllUsers(page, size int, sortBy, sortDir string) (*dto.
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   page,
+		PageNumber:    page,
 		PageSize:      size,
-		HasNext:       page < totalPages-1,
-		HasPrevious:   page > 0,
 	}, nil
 }
 
@@ -149,10 +147,8 @@ func (s *userService) SearchUsers(req dto.UserSearchRequest) (*dto.UserPageResul
 		Content:       content,
 		TotalElements: total,
 		TotalPages:    totalPages,
-		CurrentPage:   req.Page,
+		PageNumber:    req.Page,
 		PageSize:      req.Size,
-		HasNext:       req.Page < totalPages-1,
-		HasPrevious:   req.Page > 0,
 	}
 	if s.cache != nil {
 		_ = s.cache.Set(context.Background(), cacheKey, result, 10*time.Minute)
