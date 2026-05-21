@@ -64,7 +64,6 @@ func mapComment(comment *model.Comment) dto.CommentDTO {
 		NovelID:   comment.NovelID,
 		ChapterID: comment.ChapterID,
 		ParentID:  comment.ParentID,
-		Edited:    comment.IsEdited,
 	}
 	if comment.User != nil {
 		mapped.Username = comment.User.Username
@@ -182,7 +181,6 @@ func (s *commentService) UpdateComment(id, userID uuid.UUID, req dto.CommentUpda
 	}
 
 	comment.Content = req.Content
-	comment.IsEdited = true
 	if err := s.commentRepo.Save(comment); err != nil {
 		return nil, err
 	}

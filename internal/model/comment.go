@@ -6,8 +6,7 @@ import "github.com/google/uuid"
 type Comment struct {
 	Base
 
-	Content  string `gorm:"type:text;not null" json:"content"`
-	IsEdited bool   `gorm:"default:false" json:"isEdited"`
+	Content string `gorm:"type:text;not null" json:"content"`
 
 	UserID uuid.UUID `gorm:"type:uuid;not null;index" json:"userId"`
 	User   *User     `gorm:"foreignKey:UserID" json:"user,omitempty"`
@@ -22,6 +21,4 @@ type Comment struct {
 	ParentID *uuid.UUID `gorm:"type:uuid;index" json:"parentId,omitempty"`
 	Parent   *Comment   `gorm:"foreignKey:ParentID" json:"-"`
 	Replies  []Comment  `gorm:"foreignKey:ParentID" json:"replies,omitempty"`
-
-	LikeCount int `gorm:"default:0" json:"likeCount"`
 }

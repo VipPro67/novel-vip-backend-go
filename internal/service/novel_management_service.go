@@ -5,7 +5,6 @@ import (
 	"github.com/vippro67/novel-vip-backend-go/internal/dto"
 	"github.com/vippro67/novel-vip-backend-go/internal/model"
 	"github.com/vippro67/novel-vip-backend-go/internal/repository"
-	"github.com/vippro67/novel-vip-backend-go/internal/util"
 )
 
 type NovelManagementService struct {
@@ -47,7 +46,6 @@ func (s *NovelManagementService) CreateCategory(req dto.CategoryDTO) (*dto.Categ
 	category := &model.Category{
 		Name:        req.Name,
 		Description: req.Description,
-		Slug:        util.Slugify(req.Name),
 	}
 	if err := s.categoryRepo.Save(category); err != nil {
 		return nil, err
@@ -66,7 +64,6 @@ func (s *NovelManagementService) UpdateCategory(id uuid.UUID, req dto.CategoryDT
 	}
 	category.Name = req.Name
 	category.Description = req.Description
-	category.Slug = util.Slugify(req.Name)
 	if err := s.categoryRepo.Save(category); err != nil {
 		return nil, err
 	}
@@ -106,7 +103,6 @@ func (s *NovelManagementService) CreateGenre(req dto.GenreDTO) (*dto.GenreDTO, e
 	genre := &model.Genre{
 		Name:        req.Name,
 		Description: req.Description,
-		Slug:        util.Slugify(req.Name),
 	}
 	if err := s.genreRepo.Save(genre); err != nil {
 		return nil, err
@@ -125,7 +121,6 @@ func (s *NovelManagementService) UpdateGenre(id uuid.UUID, req dto.GenreDTO) (*d
 	}
 	genre.Name = req.Name
 	genre.Description = req.Description
-	genre.Slug = util.Slugify(req.Name)
 	if err := s.genreRepo.Save(genre); err != nil {
 		return nil, err
 	}
@@ -165,7 +160,6 @@ func (s *NovelManagementService) CreateTag(req dto.TagDTO) (*dto.TagDTO, error) 
 	tag := &model.Tag{
 		Name:        req.Name,
 		Description: req.Description,
-		Slug:        util.Slugify(req.Name),
 	}
 	if err := s.tagRepo.Save(tag); err != nil {
 		return nil, err
@@ -184,7 +178,6 @@ func (s *NovelManagementService) UpdateTag(id uuid.UUID, req dto.TagDTO) (*dto.T
 	}
 	tag.Name = req.Name
 	tag.Description = req.Description
-	tag.Slug = util.Slugify(req.Name)
 	if err := s.tagRepo.Save(tag); err != nil {
 		return nil, err
 	}

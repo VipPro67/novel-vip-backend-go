@@ -24,7 +24,6 @@ func TestMapCommentUsesFrontendCompatibleFields(t *testing.T) {
 		NovelID:   &novelID,
 		ChapterID: &chapterID,
 		ParentID:  &parentID,
-		IsEdited:  true,
 		User: &model.User{
 			Username: "reader1",
 		},
@@ -33,9 +32,6 @@ func TestMapCommentUsesFrontendCompatibleFields(t *testing.T) {
 	mapped := mapComment(comment)
 	if mapped.Username != "reader1" {
 		t.Fatalf("expected username mapping, got %q", mapped.Username)
-	}
-	if !mapped.Edited {
-		t.Fatal("expected edited flag to be exposed")
 	}
 	if mapped.ParentID == nil || *mapped.ParentID != parentID {
 		t.Fatalf("expected parent id mapping, got %+v", mapped.ParentID)
